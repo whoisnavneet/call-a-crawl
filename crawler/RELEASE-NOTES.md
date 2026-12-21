@@ -1,9 +1,14 @@
-# Call-a-Crawl by Webline Cloud 0.9.2
+# Call-a-Crawl by Webline Cloud 0.9.3-beta.1
 
-Created by [Navneet Kumar (whoisnavneet.com)](https://whoisnavneet.com/)
+Testing build • 21 December 2026
 
-This update adds the product and creator credit to the dashboard, terminal, reports and export metadata. Commands, CSV columns and saved crawl databases remain compatible with 0.9.1. The Linux service file now points to the bundled runtime.
+Stable v0.9.2 remains available. Extract this beta into a new folder and test with a separate database. Keep your original database and configuration backed up.
 
-Extract into a fresh directory. See docs/INSTALL.md for startup, optional Chromium installation and PDF support. Back up existing data before upgrading. Keep the dashboard on loopback.
+- Connect a local MCP client over stdio. Six read-only tools inspect saved crawls, pages, links, findings and assets. Optional tools start and stop session crawls, save a file, upload it to a database or do both.
+- In Assets, select Download, Upload to database or Download + upload. Files are fetched again from direct public HTTPS sources, up to 25 MiB each.
+- Use POST /api/crawls/:id/assets/:assetId/transfer for the same three actions. Check each destination separately.
+- Manual uploads support PostgreSQL and MySQL/MariaDB. Use a test database with TLS for remote servers. Full source URLs and binary contents are stored. MySQL/MariaDB still needs live validation.
 
-Free for personal and commercial use. Redistribution of the author's code requires written permission. See LICENSE.txt for terms.
+Read MCP.md for setup and examples. The Standard ZIP requires Node.js 22.13+ and npm ci --omit=dev. Standalone builds include Node.js. Keep the desktop API local. Test with authorized sites only.
+
+Please report your OS, package, steps and expected versus actual behavior. Remove private URLs, credentials and database files from reports. This beta does not include the remaining SEO roadmap items.

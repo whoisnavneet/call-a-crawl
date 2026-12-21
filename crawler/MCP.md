@@ -1,6 +1,6 @@
 # Native MCP over stdio
 
-Use the feature branch checkout with Node.js 22.13 or newer. The published v0.9.2 ZIP predates this command. From the crawler directory run `npm ci --omit=dev` once. No HTTP dashboard, API key or separate MCP package is required. The client starts the process and owns stdin and stdout. The banner and diagnostics go to stderr.
+Use the beta package with Node.js 22.13 or newer. For the Standard ZIP run `npm ci --omit=dev` first. Standalone users can substitute the bundled bin/node or bin/node.exe for node. No HTTP dashboard, API key or separate MCP package is required. The client starts the process and owns stdin and stdout. The banner and diagnostics go to stderr.
 
 ## Connect a local client
 

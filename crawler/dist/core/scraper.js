@@ -6,7 +6,7 @@ import { htmlToMarkdown } from './markdown.js';
 import { normalizeUrl } from './url.js';
 import { fetchRobots } from './robots.js';
 import { fetchAndParseSitemap } from './sitemap.js';
-const DEFAULT_USER_AGENT = 'Call-a-Crawl/0.9.2 (Webline Cloud; +https://crawl.webline.cloud/)';
+const DEFAULT_USER_AGENT = 'Call-a-Crawl/0.9.3-beta.1 (Webline Cloud; +https://crawl.webline.cloud/)';
 /**
  * Scrapes a single URL and extracts clean Markdown, cleaned HTML, raw HTML,
  * internal/external links, and rich structured metadata (JSON-LD, OpenGraph, Twitter).

@@ -10,7 +10,7 @@ Create an Ubuntu 24.04 x64 VM, update OS, enable SSH with keys, install unzip an
 sudo apt update && sudo apt install -y unzip curl
 sudo useradd --system --create-home --home-dir /var/lib/call-a-crawl --shell /usr/sbin/nologin callcrawl
 sudo mkdir -p /opt/call-a-crawl /var/lib/call-a-crawl/data
-sudo unzip Call-a-Crawl-0.9.2-Linux-x64-Standalone.zip -d /opt/call-a-crawl
+sudo unzip Call-a-Crawl-0.9.3-beta.1-Linux-x64-Standalone.zip -d /opt/call-a-crawl
 sudo chmod +x /opt/call-a-crawl/bin/node
 sudo chown -R callcrawl:callcrawl /var/lib/call-a-crawl
 sudo cp deploy/call-a-crawl.service /etc/systemd/system/
