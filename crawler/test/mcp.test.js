@@ -49,7 +49,7 @@ test('MCP reads saved jobs without interrupting the desktop', { timeout: 15000 }
         severity: 'high', confidence: 1, recommendation: 'Add a title' }]);
     store.close();
     const { tools, call, read } = await client(t, ['--db', path]);
-    assert.equal(tools.length, 5);
+    assert.equal(tools.length, 6);
     assert.equal((await call('start_crawl', {})).error.code, -32602);
     assert.equal((await call('list_pages', { ...id, limit: 51 })).error.code, -32602);
     assert.equal((await call('list_links', { ...id, sql: 'SELECT 1' })).error.code, -32602);
@@ -77,4 +77,34 @@ test('MCP runs a bounded crawl with synthetic HTTP responses', { timeout: 15000 
     assert.ok((await read('audit_findings', id)).findings.length);
     const second = await read('start_crawl', { url, maxPages: 5 });
     assert.ok((await read('stop_crawl', second)).stopRequested);
+});
+
+test('MCP downloads only recorded assets and never replaces an existing file', { timeout: 15000 }, async t => {
+    const { readFileSync } = await import('node:fs');
+    const dir = mkdtempSync(join(tmpdir(), 'asset-mcp-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const path = join(dir, 'test.db');
+    const store = new Store(path);
+    store.createCrawl('demo', { startUrl: 'https://1.1.1.1' });
+    store.run("INSERT INTO assets(crawl_id,page_url,asset_type,url,is_internal) VALUES('demo','/','document','https://1.1.1.1/file.pdf?key=123',1)");
+    store.close();
+    const { read, call } = await client(t, ['--db', path, '--allow-origin', 'https://1.1.1.1', '--download-dir', dir], `
+        import https from 'node:https';
+        import { syncBuiltinESMExports } from 'node:module';
+        import { Readable } from 'node:stream';
+        https.get = (url, opts, cb) => {
+            const res = Readable.from([Buffer.from([0, 255, 1])]);
+            cb(Object.assign(res, { statusCode: 200, headers: {} }));
+            return res;
+        };
+        syncBuiltinESMExports();
+    `);
+    const crawlId = 'demo';
+    const [{ assetId }] = await read('list_assets', { crawlId });
+    const input = { crawlId, assetId };
+    assert.equal((await call('download_asset', { ...input, path: '../outside' })).error.code, -32602);
+    const result = await read('download_asset', input);
+    assert.equal(result.filename, 'asset-1-file.pdf');
+    assert.deepEqual(readFileSync(join(dir, result.filename)), Buffer.from([0, 255, 1]));
+    assert.ok((await call('download_asset', input)).result.isError);
 });
