@@ -71,3 +71,31 @@ Both interfaces require a direct public HTTPS response on port 443 over IPv4, up
 The default table is cac_asset_files. A custom prefix can use ASCII letters, digits and underscores and must begin with a letter or underscore. The table contains the full source URL (potentially sensitive), filename, crawl and asset IDs, byte count, SHA-256, upload timestamp and binary content (BYTEA or LONGBLOB). Repeating the same file for the same crawl and asset ID keeps one copy. Changed bytes create a separate row. File uploads are manual and independent of crawl synchronization. Server size limits such as max_allowed_packet may be lower than the 25 MiB fetch limit.
 
 Protect the local SQLite file and backups because connector credentials are stored locally. The settings API masks the URI and password. Clear a saved URI before switching to individual fields. Do not expose the desktop API to the internet.
+
+## API and MCP transfer options
+
+Use the local desktop API with an existing crawl ID and numeric asset ID from `GET /api/crawls/:id/assets`. Keep the API local. Use the saved database settings described above. Do not send credentials, file paths or source URLs to this endpoint.
+
+```sh
+curl --fail --show-error --dump-header transfer.headers \
+  -H 'X-Call-a-Crawl: download' -H 'Content-Type: application/json' \
+  -d '{"action":"both"}' \
+  'http://127.0.0.1:3001/api/crawls/CRAWL_ID/assets/42/transfer' \
+  --output asset-42.bin
+```
+
+| JSON action | REST response | MCP tool |
+| --- | --- | --- |
+| download | Binary attachment | download_asset |
+| upload | JSON with table, bytes and SHA-256 | upload_asset |
+| both | Binary attachment and X-Asset-Upload header | download_and_upload_asset |
+
+For both, verify **X-Asset-Upload** is **saved**. HTTP 200 alone only confirms the file response. A failed header means the database write was unconfirmed. Upload-only returns HTTP 502 on an unconfirmed write. Invalid actions return 400, missing assets 404, and failed source fetches 422. The original /download route still accepts the X-Asset-Action header.
+
+To enable all three MCP tools, start the client with these server arguments after configuring manual database uploads. Replace the paths and origin.
+
+```sh
+node dist/cli.js mcp --db /absolute/path/data/webcrawler.db --allow-origin https://example.org --download-dir /absolute/path/downloads --allow-db-upload
+```
+
+Call `download_and_upload_asset` with `{"crawlId":"CRAWL_ID","assetId":42}`. This eleventh tool fetches once, then attempts each destination independently. Inspect the JSON text fields `download.ok` and `upload.ok`. A partial failure sets MCP isError while retaining the successful copy. Retry only the failed destination. An existing local filename is never overwritten.
