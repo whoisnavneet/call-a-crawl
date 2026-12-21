@@ -98,4 +98,22 @@ To enable all three MCP tools, start the client with these server arguments afte
 node dist/cli.js mcp --db /absolute/path/data/webcrawler.db --allow-origin https://example.org --download-dir /absolute/path/downloads --allow-db-upload
 ```
 
-Call `download_and_upload_asset` with `{"crawlId":"CRAWL_ID","assetId":42}`. This eleventh tool fetches once, then attempts each destination independently. Inspect the JSON text fields `download.ok` and `upload.ok`. A partial failure sets MCP isError while retaining the successful copy. Retry only the failed destination. An existing local filename is never overwritten.
+Call `download_and_upload_asset` with `{"crawlId":"CRAWL_ID","assetId":42}`. This tool fetches once, then attempts each destination independently. Inspect the JSON text fields `download.ok` and `upload.ok`. A partial failure sets MCP isError while retaining the successful copy. Retry only the failed destination. An existing local filename is never overwritten.
+
+## Download all assets
+
+Select **Download all (ZIP)** in Assets, or send a POST with no body. Replace CRAWL_ID with your crawl ID.
+
+```sh
+curl --fail --header "X-Call-a-Crawl: download" --request POST \
+  "http://127.0.0.1:3001/api/crawls/CRAWL_ID/assets/download-all" \
+  --output crawl-assets.zip
+```
+
+Choose a fresh output filename. The API returns a ZIP, HTTP 400 for an invalid request, 404 for a missing or empty crawl, or 413 above 65,533 distinct URLs.
+
+With the same --download-dir and --allow-origin options as download_asset, call `download_all_assets` with `{"crawlId":"CRAWL_ID"}`. Obtain approval before fetching files. The result gives a unique ZIP filename and downloaded and skipped counts. No arbitrary paths, URLs or database uploads are accepted.
+
+The batch uses the first asset ID per exact URL at request time, regardless of filters or pagination. Finish crawling first for a complete inventory. Files are fetched again, one at a time, under the single-file HTTPS policy (25 MiB per file). The archive stops adding files at approximately 2 GiB. Allow additional disk space for the ZIP. Long batches may need a longer client timeout.
+
+Check manifest.json inside the ZIP for IDs, filenames, sizes and skipped entries. A successful HTTP response can contain just the report if every source was blocked or unavailable. MCP flags that case as an error. Use list_assets to look up IDs and retry individual files. Treat downloaded content as untrusted.

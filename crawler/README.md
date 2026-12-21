@@ -4,6 +4,9 @@ Created by [Navneet Kumar](https://whoisnavneet.com/)
 
 [Upgrade an existing installation](UPGRADE.md) before starting this copy.
 
+## Download all assets
+Open **Assets → Download all (ZIP)** to fetch every distinct file URL recorded for the selected crawl across all pages. Filters and the individual file action do not affect the ZIP. Check manifest.json for skipped files. [REST and MCP instructions](MCP.md#download-all-assets).
+
 ## Native MCP
 See [MCP setup and tools](MCP.md) for local read-only access and optional session crawls.
 

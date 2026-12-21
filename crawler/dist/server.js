@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream';
+import { archive, assetBatch } from './core/asset-archive.js';
 import { uploadAsset } from './core/asset-db.js';
 import { assetRow, downloadAsset } from './core/download.js';
 import { randomUUID } from 'node:crypto';
@@ -229,6 +231,17 @@ export function buildServer(manager, port = 3001, options = {}) {
             logs: manager.store.logs(id, 200),
         };
     });
+    app.post('/api/crawls/:id/assets/download-all', async (req, reply) => {
+        if (req.headers['x-call-a-crawl'] !== 'download' || req.body != null)
+            return reply.code(400).send({ error: 'Use the download header and no request body' });
+        const batch = assetBatch(manager.store.db, req.params.id);
+        if (batch.error) return reply.code(batch.status).send({ error: batch.error });
+        return reply.type('application/zip')
+            .header('Cache-Control', 'no-store')
+            .header('Content-Disposition', 'attachment; filename="crawl-assets.zip"')
+            .send(Readable.from(archive(batch), { objectMode: false }));
+    });
+
     async function transferAsset(req, reply, mode) {
         const { id, assetId } = req.params;
         if (req.headers['x-call-a-crawl'] !== 'download' || !/^[1-9][0-9]{0,14}$/.test(assetId))

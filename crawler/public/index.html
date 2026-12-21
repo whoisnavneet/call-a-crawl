@@ -1141,6 +1141,7 @@ main>* { min-width:0; }
             <option value="upload">Upload to database</option>
             <option value="both">Download + upload to database</option>
           </select></label>
+          <button class="btn-sm" id="download-all-assets" title="All pages of this crawl, regardless of filters">Download all (ZIP)</button>
           <button class="btn-sm" id="btn-export-assets-csv">Export CSV</button>
           <button class="btn-sm" id="btn-export-assets-xlsx">Export Excel</button>
         </div>
@@ -2981,6 +2982,30 @@ $('asset-filter-reset')?.addEventListener('click', () => {
   $('asset-filter-missing-alt').checked = false;
   $('asset-filter-search').value = '';
   refreshAssets();
+});
+$('download-all-assets').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const crawlId = current;
+  if (!crawlId) return alert('Select a crawl first.');
+  if (!confirm('Download all unique assets from crawl ' + crawlId + ' across all pages, ignoring filters? This fetches files again from their sources. Check manifest.json for skipped files.')) return;
+  button.disabled = true;
+  button.textContent = 'Preparing ZIP…';
+  try {
+    const response = await fetch('/api/crawls/' + encodeURIComponent(crawlId) + '/assets/download-all', {
+      method: 'POST', headers: { 'X-Call-a-Crawl': 'download' }
+    });
+    if (!response.ok) throw new Error((await response.json()).error);
+    const link = document.createElement('a');
+    link.download = 'crawl-assets.zip';
+    link.href = URL.createObjectURL(await response.blob());
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  } catch (err) {
+    alert(err.message || 'Archive download failed');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Download all (ZIP)';
+  }
 });
 function assetLabel() {
   return { download: 'Download', upload: 'Upload', both: 'Download + upload' }[$('asset-action').value];

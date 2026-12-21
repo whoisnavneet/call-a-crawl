@@ -101,6 +101,9 @@ test('MCP downloads only recorded assets and never replaces an existing file', {
     store.createCrawl('demo', { startUrl: 'https://1.1.1.1' });
     store.run("INSERT INTO assets(crawl_id,page_url,asset_type,url,is_internal) VALUES('demo','/','document','https://1.1.1.1/file.pdf?key=123',1)");
     store.close();
+    const extra = new Store(path);
+    extra.run("INSERT INTO assets(crawl_id,page_url,asset_type,url,is_internal) VALUES('demo','/','document','https://8.8.8.8/private.pdf',0)");
+    extra.close();
     const mock = `
         import https from 'node:https';
         import { syncBuiltinESMExports } from 'node:module';
@@ -117,6 +120,17 @@ test('MCP downloads only recorded assets and never replaces an existing file', {
     assert.ok(!tools.includes('download_and_upload_asset'));
     const crawlId = 'demo';
     const [{ assetId }] = await read('list_assets', { crawlId });
+    assert.ok(tools.includes('download_all_assets'));
+    assert.equal((await call('download_all_assets', { crawlId, path: '../outside' })).error.code, -32602);
+    const bundle = await read('download_all_assets', { crawlId });
+    assert.equal(bundle.downloaded, 1);
+    assert.equal(bundle.skipped, 1);
+    const zip = readFileSync(join(dir, bundle.filename));
+    assert.ok(zip.includes('manifest.json'));
+    assert.ok(zip.includes('asset-1-file.pdf'));
+    assert.ok(!zip.includes('private.pdf'));
+    assert.ok(!zip.includes('key=123'));
+    assert.notEqual((await read('download_all_assets', { crawlId })).filename, bundle.filename);
     const input = { crawlId, assetId };
     assert.equal((await call('download_asset', { ...input, path: '../outside' })).error.code, -32602);
     const result = await read('download_asset', input);

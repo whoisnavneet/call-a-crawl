@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import { open, unlink } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
+import { archive, assetBatch } from './core/asset-archive.js';
 import { uploadAsset } from './core/asset-db.js';
 import { assetRow, downloadAsset } from './core/download.js';
 import { realpathSync, statSync } from 'node:fs';
@@ -18,7 +22,7 @@ const paging = {
 };
 function tool(name, description, properties, required = [], readOnlyHint = true) {
     return { name, description, inputSchema: { type: 'object', properties, required, additionalProperties: false },
-        annotations: { readOnlyHint, openWorldHint: ['start_crawl', 'download_asset', 'upload_asset', 'download_and_upload_asset'].includes(name) } };
+        annotations: { readOnlyHint, openWorldHint: ['start_crawl', 'download_all_assets', 'download_asset', 'upload_asset', 'download_and_upload_asset'].includes(name) } };
 }
 function valid(schema, args) {
     return args && typeof args === 'object' && !Array.isArray(args)
@@ -72,6 +76,9 @@ export async function runMcp(args) {
     if (folder && values['allow-db-upload']) tools.push(tool('download_and_upload_asset',
         'Fetch once, save locally and store the same bytes and source URL in the configured database. Confirm both destinations with the user.',
         assetInput, ['crawlId', 'assetId'], false));
+    if (folder) tools.push(tool('download_all_assets',
+        'With user approval, save all distinct eligible assets from one crawl as a ZIP with manifest.json. Only configured origins are fetched.',
+        id, ['crawlId'], false));
     if (folder) tools.push(tool('download_asset', 'Fetch one recorded HTTPS file into the configured directory. Never opens or overwrites it.',
         assetInput, ['crawlId', 'assetId'], false));
     if (manager) tools.push(
@@ -111,6 +118,24 @@ export async function runMcp(args) {
             ...db.prepare('SELECT state,started_at,finished_at FROM crawls WHERE id=?').get(crawlId),
             outcomes: db.prepare('SELECT outcome,count(*) AS total FROM pages WHERE crawl_id=? GROUP BY outcome').all(crawlId),
         });
+        if (name === 'download_all_assets' && folder) {
+            const batch = assetBatch(db, crawlId);
+            if (batch.error) return fail(batch.error);
+            const filename = 'crawl-assets-' + randomUUID() + '.zip';
+            const path = join(folder, filename);
+            let handle;
+            try {
+                handle = await open(path, 'wx', 0o600);
+                await pipeline(archive(batch, origins), handle.createWriteStream());
+            } catch {
+                if (handle) {
+                    await handle.close().catch(() => {});
+                    await unlink(path).catch(() => {});
+                }
+                return fail('Cannot save archive. Check folder permissions and disk space.');
+            }
+            return content({ filename, downloaded: batch.downloaded, skipped: batch.skipped }, !batch.downloaded);
+        }
         if (name === 'list_assets') return content(rows(`SELECT id AS assetId,asset_type AS type,substr(url,1,2048) AS url
             FROM assets WHERE crawl_id=? ORDER BY id LIMIT ? OFFSET ?`));
         if (['download_asset', 'upload_asset', 'download_and_upload_asset'].includes(name)) {

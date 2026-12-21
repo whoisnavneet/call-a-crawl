@@ -8,7 +8,7 @@ on:
         default: false
   push:
     branches: [main, 'build/**']
-    paths: ['.github/workflows/release.yml', '.github/package.py', 'crawler/upgrade.*', 'crawler/UPGRADE.md', 'crawler/LICENSE.txt']
+    paths: ['.github/workflows/release.yml', '.github/package.py', 'crawler/dist/core/asset-archive.js', 'crawler/upgrade.*', 'crawler/UPGRADE.md', 'crawler/LICENSE.txt']
     tags: ['v*']
 permissions:
   contents: read
