@@ -72,7 +72,14 @@ try{
     assert.deepEqual((await tracked).postDataJSON(),{source:'home',kind:'download-link'});
    }
    if(path==='/download/'){
-    assert.ok(await page.locator('#registration').evaluate(el=>!el.open));
+    assert.ok(await page.isVisible('#email'));
+    assert.ok(await page.isVisible('#consent'));
+    assert.equal(await page.isChecked('#consent'),false);
+    await page.selectOption('#edition','Windows-x64-Standalone');
+    await page.fill('#email','test@example.org');
+    await page.click('#download .primary');
+    assert.match(await page.innerText('#notice'),/consent/);
+    await page.fill('#email','');
     assert.equal(await page.locator('#edition option[value$="Standalone"]').count(),5);
     await page.selectOption('#edition','Windows-x64-Standalone');
     assert.ok(await page.locator('#download').evaluate(el=>el.checkValidity()));

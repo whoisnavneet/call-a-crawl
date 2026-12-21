@@ -68,7 +68,7 @@ def page(slug,title,desc,content,script='',hero=False):
     if slug in ("download", "docs", "get-started", "troubleshooting"):
         content = upgrade_link + content
     if slug in ('','download'):
-        js+='<link rel="stylesheet" href="/home.css?v=2"><script src="/home.js?v=2" defer></script>'
+        js+='<link rel="stylesheet" href="/home.css?v=2"><script src="/home.js?v=3" defer></script>'
     if not slug:
         form,rest=content.split('</form>',1)
         content=homepage(form+'</form>',rest)
@@ -119,9 +119,9 @@ page('tools','SEO browser tools','Check meta tags, robots.txt, XML sitemaps, HTT
 render_tools(page)
 page('download','Download Call-a-Crawl','Version 0.9.2 for Windows, Linux and macOS. Standalone includes Node.js. Standard requires Node.js 22.13 or later.',f'''<form id="download" class="panel"><label for="edition">Platform and edition</label><select id="edition" required aria-describedby="edition-help"><option disabled selected value="">Choose your desktop platform</option>{''.join('<option value="'+e+'">'+e.replace('-Standalone',' · Standalone')+'</option>' for e in editions)}</select>
 <small id="edition-help">Choose Standalone to run without installing Node.js. On a Mac, check About This Mac and select ARM64 for Apple silicon or x64 for Intel.</small>
-<details id="registration"><summary>Register your download (optional)</summary>
+<div id="registration">
 <label for="email">Email (optional)</label><input id="email" type="email" maxlength="254" autocomplete="email">
-<label><input type="checkbox" id="consent"> I agree to store my email and registration date for download interest. <a href="/privacy/">Privacy</a></label></details><div id="verify"></div><p id="notice" role="status"></p><button class="primary">Download ZIP ↓</button><small>No account or email required.</small></form>
+<label><input type="checkbox" id="consent"> I agree to store my email and registration date for download interest. <a href="/privacy/">Privacy</a></label></div><div id="verify"></div><p id="notice" role="status"></p><button class="primary">Download ZIP ↓</button><small>No account or email required.</small></form>
 <p>Prefer a direct link? <a href="{release}">All ZIPs and SHA-256 checksums on GitHub</a></p><div class="resource-links"><a href="/compare/">Compare crawlers</a><a href="/get-started/">Installation guide →</a><a href="/troubleshooting/">Troubleshooting</a><a href="/features/">Desktop features</a></div>''')
 page('get-started','Install Call-a-Crawl','Choose your operating system for standalone installation, or skip to the Standard ZIP instructions if you already use Node.js.', '<a href="#standard">Standard ZIP instructions ↓</a>'+installation(release))
 online_guide='''<p>Choose <a href="/">Analyze SEO</a> to check one page or <a href="/crawler/">Crawl Website</a> to follow links on one HTTPS origin. For a local check, paste HTML and include the page URL to classify links.</p>

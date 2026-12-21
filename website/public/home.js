@@ -22,5 +22,4 @@ if (edition) {
     : /^Linux x86_64/.test(platform) && !/Android/.test(navigator.userAgent) ? 'Linux-x64-Standalone'
     : /^Linux aarch64/.test(platform) && !/Android/.test(navigator.userAgent) ? 'Linux-arm64-Standalone' : '';
   if (preferred && !edition.value) edition.value = preferred;
-  document.getElementById('email').oninvalid = () => { document.getElementById('registration').open = true; };
 }
