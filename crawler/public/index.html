@@ -2958,7 +2958,7 @@ async function refreshAssets() {
           <td class="url" title="${esc(a.pageUrl)}"><a href="#" onclick="event.preventDefault();inspectPage('${esc(a.pageUrl)}')">${esc(a.pageUrl)}</a></td>
           <td>${dim}</td>
           <td>${esc(a.loading || '—')}</td>
-          <td>${altDisplay}</td>
+          <td><button class="btn-sm" data-asset-id="${Number(a.id)}" data-crawl="${esc(a.crawlId)}" title="Fetch current file from its source (HTTPS, up to 25 MiB)">Download</button> ${altDisplay}</td>
         </tr>
       `;
     }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mute);padding:18px">No matching assets found.</td></tr>';
@@ -2975,6 +2975,27 @@ $('asset-filter-reset')?.addEventListener('click', () => {
   $('asset-filter-missing-alt').checked = false;
   $('asset-filter-search').value = '';
   refreshAssets();
+});
+$('assets-tbody').addEventListener('click', async event => {
+  const button = event.target.closest('button[data-asset-id]');
+  if (!button || button.disabled) return;
+  button.disabled = true;
+  button.textContent = 'Downloading…';
+  try {
+    const path = '/api/crawls/' + encodeURIComponent(button.dataset.crawl) + '/assets/' + button.dataset.assetId + '/download';
+    const response = await fetch(path, { method: 'POST', headers: { 'X-Call-a-Crawl': 'download' } });
+    if (!response.ok) throw new Error((await response.json()).error);
+    const link = document.createElement('a');
+    link.download = response.headers.get('content-disposition').split('"')[1];
+    link.href = URL.createObjectURL(await response.blob());
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  } catch (err) {
+    alert(err.message || 'File download failed');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Download';
+  }
 });
 $('btn-export-assets-csv')?.addEventListener('click', () => {
   if (current) window.location.href = '/api/crawls/' + current + '/export?format=assets-csv';
