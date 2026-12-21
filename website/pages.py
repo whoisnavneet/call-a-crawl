@@ -69,6 +69,8 @@ def page(slug,title,desc,content,script='',hero=False):
 <body><header><a class="brand" href="/"><b aria-hidden="true">◈</b><span>Call-a-Crawl</span><small>by Webline Cloud</small></a><nav>{nav}</nav><button id="theme" aria-label="Toggle light or dark mode">Theme</button></header>
 <main><article class="{'hero' if hero else 'content'}{(' '+layout) if layout else ''}">{content}</article></main>
 <footer><a class="footer-brand" href="https://webline.cloud/">Call-a-Crawl <small>by Webline Cloud</small></a><a href="/about/">About</a><a href="/compare/">Compare crawlers</a><a href="/get-started/">Get started</a><a href="/troubleshooting/">Troubleshooting</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/changelog/">Changelog</a><a href="/status/">Status</a><a href="mailto:info@webline.cloud">Contact</a></footer></body></html>'''
+    if slug == 'upgrade':
+        markup = markup.replace('</head>', '<link rel="stylesheet" href="/upgrade.css"></head>')
     dest=root/slug/'index.html'
     if slug=='404':
         dest=root/'404.html'
