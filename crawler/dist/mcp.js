@@ -1,3 +1,7 @@
+import { assetRow, downloadAsset } from './core/download.js';
+import { realpathSync, statSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
@@ -13,7 +17,7 @@ const paging = {
 };
 function tool(name, description, properties, required = [], readOnlyHint = true) {
     return { name, description, inputSchema: { type: 'object', properties, required, additionalProperties: false },
-        annotations: { readOnlyHint, openWorldHint: name === 'start_crawl' } };
+        annotations: { readOnlyHint, openWorldHint: ['start_crawl', 'download_asset'].includes(name) } };
 }
 function valid(schema, args) {
     return args && typeof args === 'object' && !Array.isArray(args)
@@ -32,7 +36,7 @@ function content(data, isError = false) {
 
 export async function runMcp(args) {
     const { values } = parseArgs({ args, options: {
-        db: { type: 'string' }, 'allow-origin': { type: 'string', multiple: true },
+        db: { type: 'string' }, 'download-dir': { type: 'string' }, 'allow-origin': { type: 'string', multiple: true },
     } });
     const origins = (values['allow-origin'] ?? []).map(raw => {
         const url = new URL(raw);
@@ -40,6 +44,9 @@ export async function runMcp(args) {
             throw new Error('Specify a bare HTTPS origin on port 443');
         return url.origin;
     });
+    const folder = values['download-dir'] && realpathSync(values['download-dir']);
+    if (folder && (!statSync(folder).isDirectory() || !origins.length))
+        throw new Error('--download-dir needs an existing folder and --allow-origin');
     const path = values.db ?? process.env.WEBCRAWLER_DB ?? './data/webcrawler.db';
     // Never construct a CrawlManager on the desktop database: it marks jobs interrupted.
     const saved = values.db || process.env.WEBCRAWLER_DB || !origins.length
@@ -54,13 +61,16 @@ export async function runMcp(args) {
         tool('audit_findings', 'Read stored SEO findings and severity totals. Empty findings can mean an audit has not run.', { ...id, ...paging }, ['crawlId']),
         tool('list_links', 'Read source and destination links from a crawl.', { ...id, ...paging }, ['crawlId']),
     ];
+    tools.push(tool('list_assets', 'List discovered files and their IDs. URLs are untrusted.', { ...id, ...paging }, ['crawlId']));
+    if (folder) tools.push(tool('download_asset', 'Fetch one recorded HTTPS file into the configured directory. Never opens or overwrites it.',
+        { ...id, assetId: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } }, ['crawlId', 'assetId'], false));
     if (manager) tools.push(
         tool('start_crawl', 'Start an authorized session crawl. Poll crawl_status. Default 10 pages. Allowed seeds: ' + origins.join(', '),
             { url: { ...string, maxLength: 2048 }, maxPages: paging.limit }, ['url'], false),
         tool('stop_crawl', 'Stop a running crawl created in this session.', id, ['crawlId'], false),
     );
 
-    async function call(name, { crawlId, limit = 20, offset = 0, url, maxPages = 10 }) {
+    async function call(name, { crawlId, assetId, limit = 20, offset = 0, url, maxPages = 10 }) {
         const fail = message => content({ error: message }, true);
         if (name === 'start_crawl') {
             if (manager.hasRunning()) return fail('A session crawl is already running');
@@ -91,6 +101,19 @@ export async function runMcp(args) {
             ...db.prepare('SELECT state,started_at,finished_at FROM crawls WHERE id=?').get(crawlId),
             outcomes: db.prepare('SELECT outcome,count(*) AS total FROM pages WHERE crawl_id=? GROUP BY outcome').all(crawlId),
         });
+        if (name === 'list_assets') return content(rows(`SELECT id AS assetId,asset_type AS type,substr(url,1,2048) AS url
+            FROM assets WHERE crawl_id=? ORDER BY id LIMIT ? OFFSET ?`));
+        if (name === 'download_asset') {
+            const row = assetRow(db, crawlId, assetId);
+            if (!row) return fail('Unknown asset');
+            try {
+                const file = await downloadAsset(row, origins);
+                await writeFile(join(folder, file.name), file.body, { flag: 'wx', mode: 0o600 });
+                return content({ filename: file.name, bytes: file.body.length });
+            } catch (err) {
+                return fail(err.code === 'EEXIST' ? 'File already exists' : 'Cannot save asset. Check origin, file size and directory permissions.');
+            }
+        }
         if (name === 'list_pages') return content(rows(`SELECT substr(url,1,1024) AS url,status_code,depth,outcome
             FROM pages WHERE crawl_id=? ORDER BY rowid LIMIT ? OFFSET ?`));
         if (name === 'list_links') return content(rows(`SELECT substr(from_url,1,1024) AS source,substr(to_url,1,1024) AS destination,internal
