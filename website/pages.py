@@ -2,7 +2,8 @@ from search_tools import directory, render_tools
 from upgrade import upgrade, upgrade_link
 from beta import publish_beta
 from comparison import comparison
-from site_content import HOME_INTRO, FEATURE_SECTION, API_GUIDE, DOC_LINKS, CASE_TITLE, CASE_DESC, CASE_BODY, FAQ_TITLE, FAQ_DESC, FAQ_BODY, FAQ
+from home import homepage
+from site_content import FEATURE_SECTION, API_GUIDE, DOC_LINKS, CASE_TITLE, CASE_DESC, CASE_BODY, FAQ_TITLE, FAQ_DESC, FAQ_BODY, FAQ
 from guide import guide, note, screens, previews
 from sections import site_map, feature_list, features, compare, installation, troubleshooting, catalog, feature_catalog
 from pathlib import Path
@@ -59,7 +60,6 @@ def page(slug,title,desc,content,script='',hero=False):
     if not slug:
         question='Does pasted HTML leave my browser?'
         answer='No. Pasted HTML is analyzed locally. URL scans require a separate request to the online service.'
-        content+=f'<details><summary>{question}</summary><p>{answer}</p></details>'
         schema.append({'@type':'FAQPage','mainEntity':[{'@type':'Question','name':question,'acceptedAnswer':{'@type':'Answer','text':answer}}]})
     js=f'<script src="/{script}.js?v=106" defer></script>' if script else ''
     if script=='app':
@@ -67,9 +67,14 @@ def page(slug,title,desc,content,script='',hero=False):
     intro=f'<h1>{escape(title)}</h1><p class="lead">{escape(desc)}</p>'
     if slug in ("download", "docs", "get-started", "troubleshooting"):
         content = upgrade_link + content
-    if hero:
+    if slug in ('','download'):
+        js+='<link rel="stylesheet" href="/home.css?v=2"><script src="/home.js?v=2" defer></script>'
+    if not slug:
         form,rest=content.split('</form>',1)
-        content=f'<div class="opening"><div>{intro}{HOME_INTRO if not slug else ''}{form}</form></div>{site_map()}</div>'+rest
+        content=homepage(form+'</form>',rest)
+    elif hero:
+        form,rest=content.split('</form>',1)
+        content=f'<div class="opening"><div>{intro}{form}</form></div>{site_map()}</div>'+rest
     else:
         trail=f'<a href="/">Home</a> / {escape(title)}' if slug!='404' else ''
         if is_tool:
@@ -105,21 +110,18 @@ scan='''<form id="scan" class="panel"><label for="url">Website URL</label><input
 <div id="verify"></div><div id="notice" role="status"></div><small id="status">Checking live scan availability…</small>
 <div id="quota-download" hidden><p>All five live scans have been used today. Continue on your computer with no daily scan limit, or open a saved report.</p><a class="button" href="/download/">Download the free desktop app</a></div></form>
 <div id="report"></div>'''
-desktop='''<section id="desktop-next" class="desktop"><div><h2>Need more than 25 pages?</h2><p>Choose a 500-page or 2,000-page desktop crawl, or set your own limit. Save reports and compare fixes without a daily quota.</p><a class="button" href="/download/">Download the free desktop app</a><br><br><a href="/features/">Explore all features →</a></div>'''+feature_list([features[i] for i in [0,1,3,6]])+'''</section>
-<div class="strip"><div><strong>Call-a-Crawl for desktop</strong><p>Free for personal and commercial use. Windows, Linux and macOS.</p></div><a class="button" href="/download/">Download v0.9.2 ↓</a></div>
-<p class="compare-entry"><a href="/compare/">Call-a-Crawl vs Screaming Frog vs Firecrawl →</a> Compare free limits, pricing and desktop features.</p>
-<h2>Before you scan</h2><details><summary>How many pages can I check?</summary><p>Analyze SEO checks one page. Crawl Website follows links on the same HTTPS origin up to 25 pages. A live scan uses one of five shared starts per day. Saved reports and pasted HTML are free of quota limits.</p></details>
-<details><summary>Can I check a site that uses JavaScript?</summary><p>The online checker reads the original HTML. Use the <a href="/get-started/">desktop app with Chromium</a> for rendered pages.</p></details>'''
-page('','Free SEO Checker & Website Crawler','Check titles, headings, links and indexing rules on one page, or follow internal links across up to 25 pages.',scan+desktop+'<section><h2>Check a page or a whole site</h2><p>Use the <a href="/crawler/">online website crawler</a> to follow internal links, or review the <a href="/features/">desktop SEO audit features</a> for larger sites. Already installed? See the <a href="/upgrade/">upgrade and rollback guide</a>.</p></section>'+directory(),'seo',True)
+page('','Free SEO Checker & Website Crawler','Check titles, headings, links and indexing rules on one page, or follow internal links across up to 25 pages.',scan,'seo',True)
 page('crawler','Website Crawler','Crawl up to 25 pages on one HTTPS site. Review page titles, HTTP responses and technical SEO findings.',scan.replace('<button class="primary" value="seo">Analyze SEO</button><button value="crawl">Crawl Website</button>','<button class="primary" value="crawl">Crawl Website</button><button value="seo">Analyze SEO</button>')+'''<section><h2>How to investigate a broken link</h2><p>Start with a public HTTPS page you manage. Choose <strong>Crawl Website</strong> to follow internal links across up to 25 pages. The report covers the pages reached during this scan. A page with no incoming links may be absent.</p><p>Suppose your help page links to an old pricing page that returns HTTP 404. Check the destination in the report, update the link on the help page, then repeat the crawl from the same starting URL. If the old address redirects, use the <a href="/tools/redirect-checker/">redirect chain checker</a> to review each hop.</p><p>For a larger example, see the <a href="/case-study/">2,000-page desktop crawl case study</a> or explore <a href="/features/">desktop crawl settings and reports</a>.</p></section>'''+compare()+'<p><a href="/compare/">Compare desktop crawlers</a> or read the <a href="/docs/">crawl rules</a> or <a href="/troubleshooting/">diagnose a stopped scan</a>.</p>','seo',True)
 page('compare','Call-a-Crawl vs Screaming Frog vs Firecrawl','Compare free crawl limits, pricing, SEO audits and data extraction. See how Call-a-Crawl performed in a 500-page local test.',comparison(),'compare')
 page('features','Desktop crawler features','Find duplicate pages, trace internal links and extract content with the free desktop crawler for Windows, Linux and macOS.','<div class="row"><a class="button" href="/download/">Download free</a><a href="/docs/#crawl">Follow the desktop guide →</a><a href="/compare/">Compare with Screaming Frog and Firecrawl →</a></div>'+note+feature_catalog()+compare()+FEATURE_SECTION+'<div class="row"><a class="button" href="/download/">Download the app ↓</a><a href="/get-started/">Installation guide →</a></div>')
 page('troubleshooting','Troubleshooting','Resolve startup errors, SQLite locks, missing Chromium, blocked URLs and online scan limits.',troubleshooting())
 page('tools','SEO browser tools','Check meta tags, robots.txt, XML sitemaps, HTTP headers and redirect chains locally in your browser.','''<div id="tabs" class="tabs"></div><div class="panel"><h2 id="tooltitle"></h2><p id="hint"></p><label for="source">Source input</label><textarea id="source" rows="9"></textarea><button id="run" class="primary">Analyze</button> <button id="clear">Clear</button><pre id="result" role="status" hidden></pre></div>'''+directory()+'<p><a href="/crawler/">Run a website crawl</a> or <a href="/docs/">learn how to interpret SEO findings</a>.</p>','app')
 render_tools(page)
-page('download','Download Call-a-Crawl','Version 0.9.2 for Windows, Linux and macOS. Standalone includes Node.js. Standard requires Node.js 22.13 or later.',f'''<form id="download" class="panel"><label for="edition">Platform and edition</label><select id="edition">{''.join('<option value="'+e+'">'+e.replace('-Standalone',' · Standalone')+'</option>' for e in editions)}</select>
+page('download','Download Call-a-Crawl','Version 0.9.2 for Windows, Linux and macOS. Standalone includes Node.js. Standard requires Node.js 22.13 or later.',f'''<form id="download" class="panel"><label for="edition">Platform and edition</label><select id="edition" required aria-describedby="edition-help"><option disabled selected value="">Choose your desktop platform</option>{''.join('<option value="'+e+'">'+e.replace('-Standalone',' · Standalone')+'</option>' for e in editions)}</select>
+<small id="edition-help">Choose Standalone to run without installing Node.js. On a Mac, check About This Mac and select ARM64 for Apple silicon or x64 for Intel.</small>
+<details id="registration"><summary>Register your download (optional)</summary>
 <label for="email">Email (optional)</label><input id="email" type="email" maxlength="254" autocomplete="email">
-<label><input type="checkbox" id="consent"> I agree to store my email and registration date for download interest. <a href="/troubleshooting/">Troubleshooting</a><a href="/privacy/">Privacy</a></label><div id="verify"></div><p id="notice" role="status"></p><button class="primary">Download ZIP ↓</button></form>
+<label><input type="checkbox" id="consent"> I agree to store my email and registration date for download interest. <a href="/privacy/">Privacy</a></label></details><div id="verify"></div><p id="notice" role="status"></p><button class="primary">Download ZIP ↓</button><small>No account or email required.</small></form>
 <p>Prefer a direct link? <a href="{release}">All ZIPs and SHA-256 checksums on GitHub</a></p><div class="resource-links"><a href="/compare/">Compare crawlers</a><a href="/get-started/">Installation guide →</a><a href="/troubleshooting/">Troubleshooting</a><a href="/features/">Desktop features</a></div>''')
 page('get-started','Install Call-a-Crawl','Choose your operating system for standalone installation, or skip to the Standard ZIP instructions if you already use Node.js.', '<a href="#standard">Standard ZIP instructions ↓</a>'+installation(release))
 online_guide='''<p>Choose <a href="/">Analyze SEO</a> to check one page or <a href="/crawler/">Crawl Website</a> to follow links on one HTTPS origin. For a local check, paste HTML and include the page URL to classify links.</p>
