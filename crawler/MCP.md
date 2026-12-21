@@ -45,4 +45,18 @@ List calls default to 20 rows with a maximum of 50. Offset starts at 0. Poll cra
 
 ## Verification
 
-Run `node --test test/mcp.test.js` from crawler. The child-process tests use newline-delimited JSON-RPC, a disposable SQLite fixture and simulated HTTP responses. For a manual check, confirm five tools in read-only mode or seven with an allowed origin, then call list_crawls. Supported protocol revisions are 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05.
+Run `node --test test/mcp.test.js` from crawler. The child-process tests use newline-delimited JSON-RPC, a disposable SQLite fixture and simulated HTTP responses. For a manual check, confirm six tools in read-only mode, eight with an allowed origin or nine with file downloads enabled, then call list_crawls. Supported protocol revisions are 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05.
+
+## Download discovered files
+
+In the desktop Assets table, click **Download** on a row to save the current source file using your browser. Files are fetched again and may differ from the original crawl. Only download files you are authorized to use.
+
+For MCP, call `list_assets` with crawlId and optional limit and offset. To enable `download_asset`, append these arguments to the client configuration and restart the client. Choose an existing private directory and the exact origin of the file. This also enables live crawls for that origin.
+
+```json
+["--allow-origin", "https://example.org", "--download-dir", "/absolute/path/downloads"]
+```
+
+Call `download_asset` with crawlId and numeric assetId from the list. One file is saved per call. No arbitrary URLs, output paths, or overwrites are accepted. Keep client approval enabled. Use a separate directory per project to avoid ID collisions.
+
+Both interfaces require a direct public HTTPS response on port 443 over IPv4, up to 25 MiB. Redirects, HTML, compressed transfer content encodings and authenticated sessions are unsupported. Filenames have an asset ID prefix and unrecognized or active extensions such as JavaScript receive a .bin suffix. Treat all downloaded files as untrusted.
