@@ -372,3 +372,20 @@ summary{color:var(--text)}summary:hover{color:var(--accent)}
 /* Compact saved scans, consent and error page */
 .examples summary{font-size:13px;font-weight:500;text-decoration:underline;text-underline-offset:3px}.examples small{display:block;margin:6px 0 0;color:var(--muted)}
 #cookie-notice{position:fixed;right:16px;bottom:16px;z-index:30;width:min(420px,calc(100% - 32px));padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 8px 30px #0005}#cookie-notice h2{font-size:17px;margin:0 0 8px}#cookie-notice p{font-size:13px;line-height:1.5;margin:0 0 14px}#cookie-notice .row{gap:8px}#cookie-notice button{flex:1;font-size:13px;padding:9px 10px}#cookie-accept,#cookie-reject{background:var(--bg);color:var(--text);border:1px solid var(--line)}.cookie-settings{font-size:13px;background:none;border:0;padding:0;color:var(--text);font-weight:400;text-decoration:underline;text-underline-offset:3px}.not-found{margin-top:20px;text-align:center}.not-found .row,.not-found .resource-links{justify-content:center}.error-number{font-size:clamp(64px,12vw,126px);font-weight:800;line-height:1;color:var(--accent);letter-spacing:-.06em}.not-found h2{margin-top:12px}@media print{#cookie-notice{display:none!important}}
+
+/* Keep the desktop download prominent in both themes. */
+header nav a[href="/download/"]{
+  display:inline-flex;align-items:center;justify-content:center;
+  background:var(--btn);color:var(--bg);border-radius:7px;
+  font-weight:700;padding:9px 17px;line-height:1.45;
+  text-decoration:none;white-space:nowrap
+}
+header nav a[href="/download/"]:hover{box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--accent)}
+header nav a[href="/download/"]:focus-visible{outline:3px solid var(--text);outline-offset:3px}
+@media(max-width:540px){
+  header nav{gap:5px}
+  header nav a[href="/download/"]{padding:9px 10px}
+}
+@media(max-width:355px){
+  header nav a[href="/download/"]{padding-inline:6px}
+}
