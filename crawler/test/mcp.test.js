@@ -88,7 +88,7 @@ test('MCP downloads only recorded assets and never replaces an existing file', {
     store.createCrawl('demo', { startUrl: 'https://1.1.1.1' });
     store.run("INSERT INTO assets(crawl_id,page_url,asset_type,url,is_internal) VALUES('demo','/','document','https://1.1.1.1/file.pdf?key=123',1)");
     store.close();
-    const { read, call } = await client(t, ['--db', path, '--allow-origin', 'https://1.1.1.1', '--download-dir', dir], `
+    const mock = `
         import https from 'node:https';
         import { syncBuiltinESMExports } from 'node:module';
         import { Readable } from 'node:stream';
@@ -98,7 +98,10 @@ test('MCP downloads only recorded assets and never replaces an existing file', {
             return res;
         };
         syncBuiltinESMExports();
-    `);
+    `;
+    const args = ['--db', path, '--allow-origin', 'https://1.1.1.1', '--download-dir', dir];
+    const { read, call, tools } = await client(t, args, mock);
+    assert.ok(!tools.includes('download_and_upload_asset'));
     const crawlId = 'demo';
     const [{ assetId }] = await read('list_assets', { crawlId });
     const input = { crawlId, assetId };
@@ -107,4 +110,13 @@ test('MCP downloads only recorded assets and never replaces an existing file', {
     assert.equal(result.filename, 'asset-1-file.pdf');
     assert.deepEqual(readFileSync(join(dir, result.filename)), Buffer.from([0, 255, 1]));
     assert.ok((await call('download_asset', input)).result.isError);
+    const both = await client(t, [...args, '--allow-db-upload'], mock);
+    assert.ok(both.tools.includes('download_and_upload_asset'));
+    rmSync(join(dir, result.filename));
+    const response = await both.call('download_and_upload_asset', input);
+    assert.ok(response.result.isError);
+    const report = JSON.parse(response.result.content[0].text);
+    assert.equal(report.download.ok, true);
+    assert.equal(report.upload.ok, false);
+    assert.deepEqual(readFileSync(join(dir, result.filename)), Buffer.from([0, 255, 1]));
 });
