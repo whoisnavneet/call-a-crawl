@@ -38,6 +38,7 @@ jobs:
           name: release-packages
           path: release/
   standalone:
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -55,7 +56,7 @@ jobs:
           node-version: '22'
       - run: npm ci
         working-directory: crawler
-      - run: npm test
+      - run: node --test --test-timeout=60000 test/*.test.js
         working-directory: crawler
       - run: npm prune --omit=dev
         working-directory: crawler
@@ -103,4 +104,6 @@ jobs:
       - name: Publish verified packages
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create --prerelease --latest=false v0.9.3-beta.1 --target "$GITHUB_SHA" release/* --repo "$GITHUB_REPOSITORY" --title "Call-a-Crawl by Webline Cloud 0.9.3-beta.1" --notes-file source/crawler/RELEASE-NOTES.md
+        run: |
+          if gh release view v0.9.3-beta.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+          gh release create --prerelease --latest=false v0.9.3-beta.1 --target "$GITHUB_SHA" release/* --repo "$GITHUB_REPOSITORY" --title "Call-a-Crawl by Webline Cloud 0.9.3-beta.1" --notes-file source/crawler/RELEASE-NOTES.md

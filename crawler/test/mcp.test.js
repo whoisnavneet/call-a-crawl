@@ -9,12 +9,26 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Store } from '../dist/core/store.js';
 
-async function client(t, args, mock = '') {
+function fixture(t) {
+    const children = [];
+    const dir = mkdtempSync(join(tmpdir(), 'cac-mcp-'));
+    t.after(async () => {
+        await Promise.all(children.map(proc => new Promise(resolve => {
+            if (proc.exitCode !== null || proc.signalCode !== null) return resolve();
+            proc.once('exit', resolve);
+            proc.kill();
+        })));
+        rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    });
+    return { dir, children };
+}
+
+async function client(children, args, mock = '') {
     const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
     const preload = mock ? ['--import', 'data:text/javascript,' + encodeURIComponent(mock)] : [];
     const proc = spawn(process.execPath, [...preload, cli, 'mcp', ...args],
         { env: { ...process.env, WEBCRAWLER_DB: '' }, stdio: ['pipe', 'pipe', 'inherit'] });
-    t.after(() => proc.kill());
+    children.push(proc);
     const lines = createInterface({ input: proc.stdout })[Symbol.asyncIterator]();
     let id = 0;
     async function send(method, params = {}) {
@@ -39,8 +53,7 @@ async function client(t, args, mock = '') {
 }
 
 test('MCP reads saved jobs without interrupting the desktop', { timeout: 15000 }, async t => {
-    const dir = mkdtempSync(join(tmpdir(), 'crawl-mcp-'));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const { dir, children } = fixture(t);
     const path = join(dir, 'test.db');
     const store = new Store(path);
     const id = { crawlId: 'demo' };
@@ -48,7 +61,7 @@ test('MCP reads saved jobs without interrupting the desktop', { timeout: 15000 }
     store.saveAuditFindings('demo', [{ targetUrl: 'https://example.org', issueId: 'title', category: 'seo',
         severity: 'high', confidence: 1, recommendation: 'Add a title' }]);
     store.close();
-    const { tools, call, read } = await client(t, ['--db', path]);
+    const { tools, call, read } = await client(children, ['--db', path]);
     assert.equal(tools.length, 6);
     assert.equal((await call('start_crawl', {})).error.code, -32602);
     assert.equal((await call('list_pages', { ...id, limit: 51 })).error.code, -32602);
@@ -61,8 +74,9 @@ test('MCP reads saved jobs without interrupting the desktop', { timeout: 15000 }
 });
 
 test('MCP runs a bounded crawl with synthetic HTTP responses', { timeout: 15000 }, async t => {
+    const { children } = fixture(t);
     const url = 'https://1.1.1.1';
-    const { tools, read, call } = await client(t, ['--allow-origin', url, '--allow-origin', 'https://127.0.0.1'], `
+    const { tools, read, call } = await client(children, ['--allow-origin', url, '--allow-origin', 'https://127.0.0.1'], `
         globalThis.fetch = async input => new URL(input).pathname === '/'
             ? new Response('<html><title>Test</title><body><h1>Test</h1><a href="/next">Next</a>' + 'text '.repeat(200) + '</body></html>',{headers:{'content-type':'text/html'}})
             : new Response('',{status:404});
@@ -81,8 +95,7 @@ test('MCP runs a bounded crawl with synthetic HTTP responses', { timeout: 15000 
 
 test('MCP downloads only recorded assets and never replaces an existing file', { timeout: 15000 }, async t => {
     const { readFileSync } = await import('node:fs');
-    const dir = mkdtempSync(join(tmpdir(), 'asset-mcp-'));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const { dir, children } = fixture(t);
     const path = join(dir, 'test.db');
     const store = new Store(path);
     store.createCrawl('demo', { startUrl: 'https://1.1.1.1' });
@@ -100,7 +113,7 @@ test('MCP downloads only recorded assets and never replaces an existing file', {
         syncBuiltinESMExports();
     `;
     const args = ['--db', path, '--allow-origin', 'https://1.1.1.1', '--download-dir', dir];
-    const { read, call, tools } = await client(t, args, mock);
+    const { read, call, tools } = await client(children, args, mock);
     assert.ok(!tools.includes('download_and_upload_asset'));
     const crawlId = 'demo';
     const [{ assetId }] = await read('list_assets', { crawlId });
@@ -110,7 +123,7 @@ test('MCP downloads only recorded assets and never replaces an existing file', {
     assert.equal(result.filename, 'asset-1-file.pdf');
     assert.deepEqual(readFileSync(join(dir, result.filename)), Buffer.from([0, 255, 1]));
     assert.ok((await call('download_asset', input)).result.isError);
-    const both = await client(t, [...args, '--allow-db-upload'], mock);
+    const both = await client(children, [...args, '--allow-db-upload'], mock);
     assert.ok(both.tools.includes('download_and_upload_asset'));
     rmSync(join(dir, result.filename));
     const response = await both.call('download_and_upload_asset', input);
