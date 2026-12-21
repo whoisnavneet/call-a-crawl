@@ -32,6 +32,12 @@ test('desktop download route checks the crawl, request header and destination', 
         assert.equal((await post('demo', '')).statusCode, 400);
         assert.equal((await post('other', 'download')).statusCode, 404);
         assert.equal((await post('demo', 'download')).statusCode, 422);
+        const transfer = payload => app.inject({ method: 'POST', url: '/api/crawls/demo/assets/1/transfer',
+            headers: { host: 'localhost', 'x-call-a-crawl': 'download' }, payload });
+        for (const action of ['both', 'download', 'upload'])
+            assert.equal((await transfer({ action })).statusCode, 422);
+        for (const payload of [{}, { action: 'delete' }, { action: 'both', url: 'https://example.org' }])
+            assert.equal((await transfer(payload)).statusCode, 400);
     } finally {
         await app.close();
         store.close();
