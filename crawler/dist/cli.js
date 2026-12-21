@@ -6,7 +6,7 @@ import { exportCrawl, importBundle, parseUrlList } from './core/exporters.js';
 import { CrawlManager } from './core/manager.js';
 import { Store } from './core/store.js';
 import { buildServer } from './server.js';
-console.error('Call-a-Crawl by Webline Cloud v0.9.3-beta.1\nCreated by Navneet Kumar (https://whoisnavneet.com)');
+console.error('Call-a-Crawl by Webline Cloud v0.9.3-beta.2\nCreated by Navneet Kumar (https://whoisnavneet.com)');
 const HELP = `Local website crawler and SEO auditor
 
 Usage:

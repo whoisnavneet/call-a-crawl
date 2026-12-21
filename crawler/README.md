@@ -1,8 +1,10 @@
-# Call-a-Crawl by Webline Cloud 0.9.3-beta.1
+# Call-a-Crawl by Webline Cloud 0.9.3-beta.2
 
 Created by [Navneet Kumar](https://whoisnavneet.com/)
 
-## Native MCP (development branch)
+[Upgrade an existing installation](UPGRADE.md) before starting this copy.
+
+## Native MCP
 See [MCP setup and tools](MCP.md) for local read-only access and optional session crawls.
 
 ## Standalone ZIP

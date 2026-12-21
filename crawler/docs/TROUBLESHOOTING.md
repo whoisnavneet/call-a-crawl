@@ -18,4 +18,4 @@ Call-a-Crawl by Webline Cloud · Created by Navneet Kumar (https://whoisnavneet.
 | Service exits | systemctl status call-a-crawl; journalctl -u call-a-crawl -n 100 --no-pager. |
 | Download unavailable | Publish release ZIP and set website release URL. |
 
-Health: `curl -i http://127.0.0.1:3001/api/health` or PowerShell `Invoke-RestMethod http://127.0.0.1:3001/api/health`. Expected ok:true, version:0.9.3-beta.1. For bugs include OS, Node version, sanitized logs, reproduction and expected behavior. Never include cookies, tokens or database dumps.
+Health: `curl -i http://127.0.0.1:3001/api/health` or PowerShell `Invoke-RestMethod http://127.0.0.1:3001/api/health`. Expected ok:true, version:0.9.3-beta.2. For bugs include OS, Node version, sanitized logs, reproduction and expected behavior. Never include cookies, tokens or database dumps.

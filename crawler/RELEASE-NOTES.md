@@ -1,9 +1,10 @@
-# Call-a-Crawl by Webline Cloud 0.9.3-beta.1
+# Call-a-Crawl by Webline Cloud 0.9.3-beta.2
 
-Testing build • 21 December 2026
+Upgrade testing candidate • 21 December 2026
 
 Stable v0.9.2 remains available. Extract this beta into a new folder and test with a separate database. Keep your original database and configuration backed up.
 
+- Upgrade from an older folder with upgrade.cmd or upgrade.sh. Follow UPGRADE.md before launching. The old workspace stays intact and migrated schedules start paused.
 - Connect a local MCP client over stdio. Six read-only tools inspect saved crawls, pages, links, findings and assets. Optional tools start and stop session crawls, save a file, upload it to a database or do both.
 - In Assets, select Download, Upload to database or Download + upload. Files are fetched again from direct public HTTPS sources, up to 25 MiB each.
 - Use POST /api/crawls/:id/assets/:assetId/transfer for the same three actions. Check each destination separately.
