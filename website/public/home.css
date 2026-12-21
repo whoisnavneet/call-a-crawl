@@ -1,0 +1,58 @@
+body:has(.pitch) main{padding-top:0}
+body:has(.pitch) header nav a:last-child{border-bottom:2px solid var(--accent);font-weight:700}
+.pitch,.try-online,.home-more{display:grid;grid-template-columns:44fr 56fr;gap:5%;align-items:center;padding:clamp(40px,6vw,82px) 0}
+.pitch>*,.try-online>*,.home-more>*{min-width:0}
+.pitch h1{font-size:clamp(44px,4.65vw,60px);line-height:1.01;letter-spacing:-.06em;text-wrap:initial;margin:18px 0 24px}
+.pitch em{display:block;color:var(--accent);font-style:normal}
+.product-type,.field-test small:first-child{font-size:13px;font-weight:650;letter-spacing:.04em;color:var(--muted);margin:0}
+.promise{font-size:clamp(16px,1.4vw,19px);line-height:1.52;max-width:43ch;margin-bottom:28px}
+.actions,.install-strip,.field-test{display:flex;align-items:center;flex-wrap:wrap;gap:20px}
+.install{display:inline-block;background:var(--btn);color:#082420;border:0;padding:16px 22px;font-weight:750;text-decoration:none;transition:transform .18s}
+.install:hover{color:#082420;text-decoration:none;transform:translateY(-2px);box-shadow:0 5px 0 #128577}
+.actions a+a{font-size:15px;color:var(--text)}
+.platforms{font-size:14px;margin:18px 0 0;font-weight:600;color:var(--text)}
+.showcase{position:relative;isolation:isolate;padding:20px 0}
+.showcase:before{content:"";position:absolute;inset:0 -3% 0 7%;z-index:-1;background-image:radial-gradient(var(--accent) .85px,transparent 1px);background-size:12px 12px;opacity:.25;mask-image:linear-gradient(90deg,transparent,#000)}
+.view-switch{display:flex;gap:6px;margin-bottom:12px;width:fit-content;background:var(--bg)}
+.view-switch button{border-radius:4px;font-size:14px;padding:7px 13px}
+.view-switch [aria-pressed=true]{background:var(--card);border-color:var(--accent);color:var(--accent)}
+.product-view{margin:0;position:relative;box-shadow:0 24px 50px -25px #0007;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.product-view .shot-open{position:relative;display:block;aspect-ratio:1.62;border:0;border-radius:0;background:#fff;width:100%;padding:0}
+.product-view img{position:absolute;top:0;left:0;display:block;width:123%;max-width:none;height:auto;transform:translateX(-12%)}
+#preview-graph img{width:139%;transform:translate(-15%,-10%)}
+#preview-audit img{transform:none}
+.product-view figcaption{font-size:14px;line-height:1.45;color:var(--text);padding:16px 18px;min-height:72px;display:flex;align-items:center}
+.field-test,.install-strip{justify-content:space-between;border-block:1px solid var(--line);padding:30px 0}
+.field-test strong{display:block;font-size:clamp(24px,2.6vw,38px);font-weight:600;line-height:1.15;letter-spacing:-.04em}
+.field-test small{display:block;font-size:14px}
+.field-test h2,.install-strip h2{font-size:24px;margin:4px 0}
+.try-online{border-bottom:1px solid var(--line);scroll-margin-top:10px}
+.try-online h2,.home-more h2{margin:0 0 20px}
+.try-online>div p{max-width:40ch}
+#run-example{font-size:inherit;color:var(--accent);padding:0;border:0;text-align:left;text-decoration:underline;text-underline-offset:4px}
+.home-more{align-items:start;grid-template-columns:3fr 2fr}
+.home-more ul{list-style:none;padding:0}
+.home-more li{margin:10px 0}
+#download .primary{display:block;width:100%;padding:15px}
+#registration{font-size:14px;margin:14px 0}
+#edition-help{display:block;margin:0 0 16px}
+@media(max-width:920px){
+.pitch,.try-online,.home-more{grid-template-columns:1fr;gap:28px}
+.pitch h1{font-size:clamp(38px,8.7vw,64px);max-width:16ch}
+.pitch em{display:inline}
+.pitch-copy{max-width:650px}
+.showcase{padding:0}
+.field-test{display:grid;grid-template-columns:1fr 1fr}
+.field-test>div:first-child,.field-test>a{grid-column:1/-1}
+.try-online>div p,.promise{max-width:58ch}
+}
+@media(max-width:540px){
+.pitch{padding:30px 0}
+.pitch h1{font-size:clamp(36px,10.6vw,50px);margin:12px 0 16px}
+.actions{gap:13px}
+.install{width:100%;text-align:center}
+.view-switch button{font-size:13px;padding:7px 10px}
+.product-view figcaption{font-size:13px;padding:12px}
+body:has(.pitch) #cookie-notice,body:has(#download) #cookie-notice{bottom:6px;padding:12px}
+body:has(.pitch) #cookie-notice p,body:has(#download) #cookie-notice p{margin-bottom:8px}
+}

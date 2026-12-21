@@ -54,11 +54,28 @@ try{
     assert.ok(await page.evaluate(()=>localStorage.getItem('theme')));
     await page.locator('.cookie-settings').click();
     await page.click('#cookie-reject');
+    for(const key of ['audit','inventory','graph']){
+     await page.click('[aria-controls="preview-'+key+'"]');
+     const image=page.locator('#preview-'+key+' img');
+     await image.evaluate(img=>img.decode());
+     assert.ok(await image.isVisible());
+     assert.equal(await page.locator('.product-view:visible').count(),1);
+    }
+    assert.ok(await page.locator('.install').first().evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+    await page.click('#run-example');
+    await page.waitForSelector('.saved-label',{timeout:5000});
+    await page.getByRole('button',{name:'New scan'}).click();
     const downloadLink=page.locator('article a[href="/download/"]').first();
     await downloadLink.evaluate(a=>a.addEventListener('click',e=>e.preventDefault(),{once:true}));
     const tracked=page.waitForRequest(r=>r.url().endsWith('/api/download-click'));
     await downloadLink.click();
     assert.deepEqual((await tracked).postDataJSON(),{source:'home',kind:'download-link'});
+   }
+   if(path==='/download/'){
+    assert.ok(await page.locator('#registration').evaluate(el=>!el.open));
+    assert.equal(await page.locator('#edition option[value$="Standalone"]').count(),5);
+    await page.selectOption('#edition','Windows-x64-Standalone');
+    assert.ok(await page.locator('#download').evaluate(el=>el.checkValidity()));
    }
    if(path==='/404.html'){
     assert.ok(await page.locator('.error-number').isVisible());

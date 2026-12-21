@@ -18,7 +18,6 @@ def publish_beta(root):
     guide=repo+'/blob/v'+ver+'/crawler/MCP.md'
     beta='<a href="/download/#beta">Get the beta</a>'
     docs='<a href="/docs/#beta-mcp">MCP and file transfer guide</a>'
-    change('', 'Windows · Linux · macOS</p>', 'Windows · Linux · macOS</p><p><a href="/download/#beta">Try the MCP and file transfer beta →</a></p>')
     editions=[('Windows x64','Windows-x64-Standalone'),('Linux x64','Linux-x64-Standalone'),('Linux ARM64','Linux-arm64-Standalone'),('macOS Apple silicon','macOS-arm64-Standalone'),('macOS Intel','macOS-x64-Standalone'),('Standard · bring your own Node.js','Standard')]
     links=''.join(f'<li><a href="{assets}Call-a-Crawl-{ver}-{suffix}.zip">{name} ↓</a></li>' for name,suffix in editions)
     change('download','Version 0.9.2 for Windows, Linux and macOS. Standalone includes Node.js. Standard requires Node.js 22.13 or later.</p>','Stable v0.9.2 for Windows, Linux and macOS. Standalone includes Node.js. Standard requires Node.js 22.13 or later. <a href="#beta">Looking for the beta?</a></p>')
