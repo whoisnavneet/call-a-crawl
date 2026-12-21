@@ -1,3 +1,5 @@
+import { uploadAsset } from './core/asset-db.js';
+import { assetRow, downloadAsset } from './core/download.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
@@ -226,6 +228,42 @@ export function buildServer(manager, port = 3001, options = {}) {
             filtered: queryResult.filtered,
             logs: manager.store.logs(id, 200),
         };
+    });
+    async function transferAsset(req, reply, mode) {
+        const { id, assetId } = req.params;
+        if (req.headers['x-call-a-crawl'] !== 'download' || !/^[1-9][0-9]{0,14}$/.test(assetId))
+            return reply.code(400).send({ error: 'Invalid download request' });
+        if (!['download', 'upload', 'both'].includes(mode))
+            return reply.code(400).send({ error: 'Unknown asset action' });
+        const row = assetRow(manager.store.db, id, Number(assetId));
+        if (!row) return reply.code(404).send({ error: 'Unknown asset' });
+        try {
+            const file = await downloadAsset(row);
+            if (mode !== 'download') {
+                try {
+                    const config = JSON.parse(manager.store.getSetting('externalDbConfig', '{}'));
+                    if (!config.fileUploads) throw new Error('Disabled');
+                    const stored = await uploadAsset(config, id, row, file);
+                    if (mode === 'upload') return { ok: true, ...stored };
+                    reply.header('X-Asset-Upload', 'saved');
+                } catch {
+                    if (mode === 'upload') return reply.code(502).send({ error: 'Upload unconfirmed. Check saved database settings, TLS and write permissions.' });
+                    reply.header('X-Asset-Upload', 'failed');
+                }
+            }
+            return reply.header('Content-Disposition', 'attachment; filename="' + file.name + '"')
+                .header('X-Content-Type-Options', 'nosniff').header('Cache-Control', 'no-store')
+                .type('application/octet-stream').send(file.body);
+        } catch {
+            return reply.code(422).send({ error: 'Download failed. Use a direct public HTTPS file up to 25 MiB.' });
+        }
+    }
+    app.post('/api/crawls/:id/assets/:assetId/download', (req, reply) =>
+        transferAsset(req, reply, req.headers['x-asset-action'] ?? 'download'));
+    app.post('/api/crawls/:id/assets/:assetId/transfer', async (req, reply) => {
+        if (!req.body || Object.keys(req.body).length !== 1 || !Object.hasOwn(req.body, 'action'))
+            return reply.code(400).send({ error: 'Supply only action (download, upload or both)' });
+        return transferAsset(req, reply, req.body.action);
     });
     app.get('/api/crawls/:id/assets', async (req, reply) => {
         const { id } = req.params;
@@ -645,6 +683,7 @@ export function buildServer(manager, port = 3001, options = {}) {
         return {
             config: {
                 ...config,
+                connectionUri: config.connectionUri ? "••••••••" : "",
                 password: safePassword,
                 hasPassword: Boolean(config.password),
                 lastSyncAt: lastSyncAt || config.lastSyncAt,
@@ -672,7 +711,8 @@ export function buildServer(manager, port = 3001, options = {}) {
             username: typeof body.username === 'string' ? body.username.trim() : existing.username,
             password: typeof body.password === 'string' && body.password !== '••••••••' ? body.password : existing.password,
             ssl: typeof body.ssl === 'boolean' ? body.ssl : existing.ssl,
-            connectionUri: typeof body.connectionUri === 'string' ? body.connectionUri.trim() : existing.connectionUri,
+            fileUploads: typeof body.fileUploads === 'boolean' ? body.fileUploads : Boolean(existing.fileUploads),
+            connectionUri: typeof body.connectionUri === 'string' && body.connectionUri !== '••••••••' ? body.connectionUri.trim() : existing.connectionUri,
             tablePrefix: typeof body.tablePrefix === 'string' ? body.tablePrefix.trim() : existing.tablePrefix,
             autoSyncOnComplete: typeof body.autoSyncOnComplete === 'boolean' ? body.autoSyncOnComplete : existing.autoSyncOnComplete,
         };
@@ -681,6 +721,7 @@ export function buildServer(manager, port = 3001, options = {}) {
             ok: true,
             config: {
                 ...updated,
+                connectionUri: updated.connectionUri ? '••••••••' : '',
                 password: updated.password ? '••••••••' : '',
                 hasPassword: Boolean(updated.password),
             },
@@ -699,6 +740,7 @@ export function buildServer(manager, port = 3001, options = {}) {
         const merged = {
             ...currentConfig,
             ...body,
+            connectionUri: body.connectionUri === '••••••••' ? currentConfig.connectionUri : body.connectionUri,
             password: body.password && body.password !== '••••••••' ? body.password : currentConfig.password,
         };
         const res = await testDbConnection(merged);
@@ -718,7 +760,8 @@ export function buildServer(manager, port = 3001, options = {}) {
             catch { }
         }
         if (body.config) {
-            config = { ...config, ...body.config };
+            config = { ...config, ...body.config,
+                connectionUri: body.config.connectionUri === '••••••••' ? config.connectionUri : body.config.connectionUri };
         }
         try {
             const res = await syncToExternalDb(manager.store, config, body.crawlId);
