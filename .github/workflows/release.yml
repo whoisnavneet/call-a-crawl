@@ -1,105 +1,115 @@
-name: Build ZIP releases
+name: Build and verify upgrade-ready ZIPs
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish this exact version from its matching v-prefixed tag
+        type: boolean
+        default: false
   push:
-    branches: [main]
-    paths: [".github/workflows/release.yml", "crawler/LICENSE.txt"]
-    tags:
-      - 'v*'
+    branches: [main, 'build/**']
+    paths: ['.github/workflows/release.yml', '.github/package.py', 'crawler/upgrade.*', 'crawler/UPGRADE.md', 'crawler/LICENSE.txt']
+    tags: ['v*']
 permissions:
   contents: read
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Verify application source
-        run: |
-          test -f crawler/package-lock.json
-          test -f crawler/dist/cli.js
-          test -f crawler/public/index.html
-      - name: Install and test
-        working-directory: crawler
-        run: |
-          npm ci
-          npm test
-          node ../.github/smoke.mjs
-          node dist/cli.js help 2>&1 | grep -F "Created by Navneet Kumar (https://whoisnavneet.com)"
-      - name: Package standard ZIP
-        run: |
-          mkdir -p release
-          (cd crawler && zip -qr ../release/Call-a-Crawl-0.9.2-Standard.zip . -x 'node_modules/*' '.env' '*.sqlite*')
-          (cd release && sha256sum *.zip > SHA256SUMS.txt)
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-packages
-          path: release/
-  standalone:
+  package:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-latest, platform: Linux-x64}
-          - {os: ubuntu-24.04-arm, platform: Linux-arm64}
-          - {os: windows-latest, platform: Windows-x64}
-          - {os: macos-15-intel, platform: macOS-x64}
-          - {os: macos-latest, platform: macOS-arm64}
+          - {os: ubuntu-latest, edition: Standard}
+          - {os: ubuntu-latest, edition: Linux-x64-Standalone}
+          - {os: ubuntu-24.04-arm, edition: Linux-arm64-Standalone}
+          - {os: windows-latest, edition: Windows-x64-Standalone}
+          - {os: macos-15-intel, edition: macOS-x64-Standalone}
+          - {os: macos-latest, edition: macOS-arm64-Standalone}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    env:
+      EDITION: ${{ matrix.edition }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm ci
+      - name: Test source
         working-directory: crawler
-      - run: npm test
-        working-directory: crawler
-      - run: npm prune --omit=dev
-        working-directory: crawler
-      - name: Bundle runtime and application
         shell: bash
         run: |
-          mkdir -p crawler/bin release
-          node -e "require('fs').copyFileSync(process.execPath,'crawler/bin/'+(process.platform==='win32'?'node.exe':'node'))"
-          if [ "$RUNNER_OS" != Windows ]; then chmod +x crawler/bin/node; fi
-          curl --fail --location --retry 3 "https://raw.githubusercontent.com/nodejs/node/$(node -v)/LICENSE" -o crawler/bin/NODE-LICENSE.txt
-          test -s crawler/bin/NODE-LICENSE.txt
-          (cd crawler && node ../.github/smoke.mjs ./bin/node$([ "$RUNNER_OS" = Windows ] && echo .exe || true))
-          python -c "import shutil; shutil.make_archive('release/Call-a-Crawl-0.9.2-${{ matrix.platform }}-Standalone','zip','crawler')"
+          npm ci
+          node --test --test-timeout=60000 test/*.test.js
+          npm prune --omit=dev
+      - name: Package ZIP and test extracted installation
+        shell: bash
+        run: |
+          runtime=node
+          if [ "$EDITION" != Standard ]; then
+            mkdir -p crawler/bin
+            runtime=./bin/node
+            if [ "$RUNNER_OS" = Windows ]; then runtime=./bin/node.exe; fi
+            node -e "require('fs').copyFileSync(process.execPath,process.argv[1])" "crawler/$runtime"
+            chmod +x "crawler/$runtime"
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/nodejs/node/$(node -v)/LICENSE" -o crawler/bin/NODE-LICENSE.txt
+            test -s crawler/bin/NODE-LICENSE.txt
+          fi
+          python .github/package.py "$EDITION"
+          if [ "$RUNNER_OS" = Windows ]; then
+            python -m zipfile -e release/*.zip extracted
+          else
+            unzip -q release/*.zip -d extracted
+          fi
+          cd extracted
+          if [ "$EDITION" = Standard ]; then npm ci --omit=dev; fi
+          "$runtime" --test test/upgrade.test.js
+          if [ "$RUNNER_OS" = Windows ]; then
+            cmd.exe //c upgrade.cmd --help
+          else
+            sh upgrade.sh --help
+          fi
+          node ../.github/smoke.mjs "$runtime"
       - uses: actions/upload-artifact@v4
         with:
-          name: standalone-${{ matrix.platform }}
+          name: package-${{ matrix.edition }}
           path: release/*.zip
-  publish:
-    if: github.ref == 'refs/tags/v0.9.2' || (github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Call-a-Crawl by Webline Cloud 0.9.2')
-    needs: [build, standalone]
+          if-no-files-found: error
+  verify:
+    needs: package
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: release-packages
-          path: release
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: standalone-*
+          pattern: package-*
           merge-multiple: true
           path: release
-      - uses: actions/checkout@v4
-        with:
-          path: source
-      - name: Generate combined checksums
-        run: |
+      - run: |
           cd release
           test "$(ls *.zip | wc -l)" -eq 6
           for f in *.zip; do unzip -tq "$f"; done
           sha256sum *.zip > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
-      - name: Publish verified packages
-        env:
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-packages
+          path: release/
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-packages
+          path: release
+      - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create v0.9.2 --target "$GITHUB_SHA" release/* --repo "$GITHUB_REPOSITORY" --title "Call-a-Crawl by Webline Cloud 0.9.2" --notes-file source/crawler/RELEASE-NOTES.md
+        run: |
+          version=$(node -p "require('./crawler/package.json').version")
+          test "$GITHUB_REF_NAME" = "v$version"
+          (cd release && sha256sum -c SHA256SUMS.txt)
+          flags=()
+          if [[ "$version" == *-beta.* ]]; then flags+=(--prerelease --latest=false); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag "${flags[@]}" release/* --title "Call-a-Crawl by Webline Cloud $version" --notes-file crawler/RELEASE-NOTES.md

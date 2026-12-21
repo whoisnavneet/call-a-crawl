@@ -1,5 +1,8 @@
 # Call-a-Crawl by Webline Cloud 0.9.2
 
+[Upgrade an existing installation](UPGRADE.md) before starting this copy.
+
+
 Created by [Navneet Kumar](https://whoisnavneet.com/)
 
 ## Standalone ZIP
