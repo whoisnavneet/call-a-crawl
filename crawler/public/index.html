@@ -260,10 +260,24 @@
 
   /* Technical Audit Styles */
   .health-gauge { display: flex; align-items: center; gap: 16px; padding: 12px 18px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
-  .health-circle { width: 68px; height: 68px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; color: #fff; flex-shrink: 0; }
-  .health-circle.score-good { background: var(--ok); }
-  .health-circle.score-warn { background: var(--warn); }
-  .health-circle.score-bad { background: var(--bad); }
+  .seo-grid { display:grid;grid-template-columns:1fr 1.25fr 1.65fr;gap:12px;margin-bottom:16px }
+  .seo-panel { min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--card-subtle);padding:16px;font-size:13px;color:var(--mute);line-height:1.55 }
+  .seo-panel:first-child { text-align:center }
+  .seo-panel h3 { font-size:14px;margin:0 0 5px;color:var(--fg) }
+  .seo-ring { width:108px;height:108px;margin:14px auto;display:grid;place-items:center;border-radius:50%;font-weight:750;font-size:28px;color:var(--fg);font-variant-numeric:tabular-nums;background:radial-gradient(closest-side,var(--card-subtle) 81%,transparent 83%),conic-gradient(var(--tone,var(--accent)) var(--value,0%),var(--line) 0) }
+  .seo-panel button { width:100%;display:grid;align-items:center;gap:8px;border:1px solid transparent;border-radius:7px;color:var(--fg);background:transparent;font-size:12px;text-align:left;padding:7px 5px;white-space:normal;overflow-wrap:anywhere }
+  .seo-panel button:hover,.seo-panel button[aria-pressed=true] { background:var(--accent-subtle);border-color:var(--accent) }
+  #seo-severity button { grid-template-columns:58px 1fr auto;margin-top:4px;text-transform:capitalize }
+  .seo-track { height:8px;border-radius:8px;background:var(--line);overflow:hidden }
+  .seo-track i { display:block;height:100%;border-radius:8px }
+  #seo-rules button { grid-template-columns:auto minmax(0,1fr) auto }
+  #seo-rules small { white-space:nowrap }
+  #seo-results { justify-content:space-between;flex-wrap:wrap;margin-bottom:12px }
+  #seo-matches { font-size:13px;overflow-wrap:anywhere }
+  #wspane-audit .issue-card { overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr) }
+  #wspane-audit .issue-hdr,#wspane-audit .issue-hdr>div { flex-wrap:wrap }
+  @media(max-width:1050px){.seo-grid{grid-template-columns:1fr 1fr}.seo-panel:last-child{grid-column:1/-1}}
+  @media(max-width:650px){.seo-grid{grid-template-columns:minmax(0,1fr)}}
   .severity-badge { padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; display: inline-block; font-family: var(--font-data); }
   .sev-critical { background: var(--bad-bg); color: var(--bad); border: 1px solid rgba(239, 68, 68, 0.35); }
   .sev-high { background: var(--warn-bg); color: var(--warn); border: 1px solid rgba(245, 158, 11, 0.35); }
@@ -1070,22 +1084,29 @@ main>* { min-width:0; }
   <div id="wspane-audit" style="display:none">
     <div id="audit-status-banner" style="display:none;margin-bottom:12px;padding:10px 14px;border-radius:8px;font-size:13px;align-items:center;justify-content:space-between"></div>
     <section class="card">
-      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:14px">
-        <div class="health-gauge">
-          <div class="health-circle" id="health-score-circle">--</div>
-          <div>
-            <div style="font-size:16px;font-weight:700" id="health-score-label">Technical SEO Health</div>
-            <div style="font-size:12px;color:var(--mute)" id="health-evaluated-pages">0 evaluated pages</div>
-          </div>
+      <div class="row" style="justify-content:space-between;margin-bottom:14px">
+        <strong>Technical SEO overview</strong>
+        <div class="row">
+          <button class="btn-sm" id="btn-export-audit-csv">Export all CSV</button>
+          <button class="btn-sm" id="btn-export-audit-xlsx">Export all Excel</button>
         </div>
-        <div class="row" style="gap:8px">
-          <span class="severity-badge sev-critical" id="filter-audit-crit" style="cursor:pointer">Critical: <b id="stat-audit-crit">0</b></span>
-          <span class="severity-badge sev-high" id="filter-audit-high" style="cursor:pointer">High: <b id="stat-audit-high">0</b></span>
-          <span class="severity-badge sev-medium" id="filter-audit-med" style="cursor:pointer">Medium: <b id="stat-audit-med">0</b></span>
-          <span class="severity-badge sev-low" id="filter-audit-low" style="cursor:pointer">Low: <b id="stat-audit-low">0</b></span>
-          <button class="btn-sm" id="btn-export-audit-csv" data-tooltip="Export audit issues as CSV">CSV</button>
-          <button class="btn-sm" id="btn-export-audit-xlsx" data-tooltip="Export audit issues as Excel Spreadsheet">Excel</button>
-        </div>
+      </div>
+      <div class="seo-grid">
+        <section class="seo-panel">
+          <h3>Overall health</h3>
+          <div id="health-score-circle" class="seo-ring" aria-label="Health score">—</div>
+          <div id="health-evaluated-pages"></div>
+          <div id="seo-reach"></div>
+        </section>
+        <section class="seo-panel">
+          <h3>Findings by severity</h3>
+          <div id="seo-severity"></div>
+        </section>
+        <section class="seo-panel">
+          <h3>What to fix first</h3>
+          <small>Highest severity first, then affected URLs</small>
+          <div id="seo-rules"></div>
+        </section>
       </div>
       <!-- Category & Search Filters -->
       <div class="row" style="gap:6px;margin-bottom:14px;flex-wrap:wrap;align-items:center;padding:10px;background:var(--bg);border-radius:8px;border:1px solid var(--line)">
@@ -1099,8 +1120,10 @@ main>* { min-width:0; }
         <div style="flex:1;min-width:16px"></div>
         <input type="text" id="input-audit-search" placeholder="🔍 Search issues, recommendation, or URL..." style="font-size:12px;padding:5px 10px;border-radius:5px;border:1px solid var(--border);background:var(--card);color:var(--fg);min-width:240px">
       </div>
+      <div class="row" id="seo-results"><span id="seo-matches" role="status"></span><button class="btn-sm" id="seo-clear">Clear filters</button></div>
       <div id="audit-findings-list">
         <div id="audit-findings-tbody"></div>
+        <button class="btn-sm" id="seo-more" hidden>Show more findings</button>
       </div>
     </section>
 
@@ -3066,67 +3089,103 @@ window.filterAuditByCategory = function(cat) {
   ['all', 'security', 'crawlability', 'indexability', 'content', 'links'].forEach(c => {
     $('audit-cat-' + c)?.classList.toggle('active', c === cat);
   });
-  updateAuditScoreAndStats();
+  auditLimit = 50;
   renderAuditFindings();
 };
 
-function updateAuditScoreAndStats() {
-  if (!currentAuditSummary) return;
-  const evalPages = currentAuditSummary.evaluatedPages || 1;
+const levels = ['critical','high','medium','low','info'];
+const tones = ['#ef5350','#f58742','#eab43b','#38bdf8','#a78bfa'];
+let selectedRule = '', auditLimit = 50, auditOwner = undefined, auditRequest = 0;
+const ruleName = id => id.replace(/^(SEO|TECH|CRAWL)_/, '').replaceAll('_',' ').toLowerCase();
 
-  // Category counts and penalties
-  const catCounts = { security: 0, crawlability: 0, indexability: 0, content: 0, links: 0, all: currentAuditFindings.length };
-  const catPenalties = { security: 0, crawlability: 0, indexability: 0, content: 0, links: 0 };
-
-  for (const f of currentAuditFindings) {
-    if (catCounts[f.category] !== undefined) catCounts[f.category]++;
-    const p = f.severity === 'critical' ? 10 : f.severity === 'high' ? 5 : f.severity === 'medium' ? 2 : 0.5;
-    if (catPenalties[f.category] !== undefined) catPenalties[f.category] += p;
+function auditGroups(findings) {
+  const groups = new Map();
+  for (const f of findings) {
+    const rank = levels.indexOf(f.severity);
+    if (rank < 0 || f.severity === 'info') continue;
+    const group = groups.get(f.issueId) || { id:f.issueId, rank, urls:new Set() };
+    group.rank = Math.min(group.rank, rank);
+    group.urls.add(f.targetUrl);
+    groups.set(f.issueId, group);
   }
-
-  if ($('cat-count-all')) $('cat-count-all').textContent = catCounts.all;
-  if ($('cat-count-security')) $('cat-count-security').textContent = catCounts.security;
-  if ($('cat-count-crawlability')) $('cat-count-crawlability').textContent = catCounts.crawlability;
-  if ($('cat-count-indexability')) $('cat-count-indexability').textContent = catCounts.indexability;
-  if ($('cat-count-content')) $('cat-count-content').textContent = catCounts.content;
-  if ($('cat-count-links')) $('cat-count-links').textContent = catCounts.links;
-
-  // Dynamic Score depending on active category selection
-  let displayScore = currentAuditSummary.healthScore;
-  let scoreLabel = 'Technical SEO Health';
-  if (auditCategoryFilter !== 'all') {
-    const penalty = catPenalties[auditCategoryFilter] || 0;
-    const penPerPage = evalPages > 0 ? (penalty / evalPages) : 0;
-    displayScore = Math.max(0, Math.min(100, Math.round(100 - (penPerPage * 12))));
-    const names = {
-      security: 'Security & SSL Health',
-      crawlability: 'Crawlability Health Score',
-      indexability: 'Indexability Health Score',
-      content: 'Content Quality Score',
-      links: 'Internal Linking Score',
-    };
-    scoreLabel = names[auditCategoryFilter] || 'Category Health Score';
-  }
-
-  const circle = $('health-score-circle');
-  if (circle) {
-    circle.textContent = displayScore;
-    circle.className = 'health-circle ' + (displayScore >= 85 ? 'score-good' : displayScore >= 65 ? 'score-warn' : 'score-bad');
-  }
-  if ($('health-score-label')) {
-    $('health-score-label').textContent = scoreLabel;
-  }
-  if ($('health-evaluated-pages')) {
-    const activeFindingsCount = auditCategoryFilter === 'all' ? currentAuditFindings.length : (catCounts[auditCategoryFilter] || 0);
-    $('health-evaluated-pages').textContent = `${evalPages} evaluated pages audited (${activeFindingsCount} issues in selection)`;
-  }
+  return [...groups.values()].sort((a,b) => a.rank-b.rank || b.urls.size-a.urls.size || a.id.localeCompare(b.id));
 }
 
+function updateAuditScoreAndStats(running) {
+  const pages = currentAuditSummary?.evaluatedPages || 0;
+  const score = pages && !running ? currentAuditSummary.healthScore : null;
+  const ring = $('health-score-circle');
+  ring.textContent = score ?? '—';
+  ring.setAttribute('aria-label', score == null ? 'Score pending' : 'Overall health ' + score + ' out of 100');
+  ring.style.setProperty('--value', (score ?? 0) + '%');
+  ring.style.setProperty('--tone', score >= 85 ? 'var(--ok)' : score >= 65 ? 'var(--warn)' : 'var(--bad)');
+  $('health-evaluated-pages').textContent = pages.toLocaleString() + ' pages evaluated';
+  const affected = new Set(currentAuditFindings.map(f => f.targetUrl)).size;
+  $('seo-reach').textContent = affected.toLocaleString() + ' URLs with findings';
+  const total = currentAuditFindings.length;
+  $('cat-count-all').textContent = total;
+  for (const [cat,n] of Object.entries(currentAuditSummary?.byCategory || {})) {
+    const label = $('cat-count-' + cat);
+    if (label) label.textContent = n;
+  }
+  $('seo-severity').innerHTML = levels.map((level,i) => {
+    const n = currentAuditSummary?.bySeverity?.[level] || 0;
+    return `<button data-level="${level}" aria-pressed="false"><span>${level}</span>
+      <span class="seo-track"><i style="background:${tones[i]};width:${100*n/(total||1)}%"></i></span><b>${n.toLocaleString()}</b></button>`;
+  }).join('');
+  const top = auditGroups(currentAuditFindings).slice(0,5);
+  $('seo-rules').innerHTML = top.map(g =>
+    `<button data-rule="${esc(g.id)}" aria-pressed="false"><span class="severity-badge sev-${levels[g.rank]}">${levels[g.rank]}</span>
+     <span>${esc(ruleName(g.id))}</span><small>${g.urls.size} URL${g.urls.size===1?'':'s'}</small></button>`
+  ).join('') || (running || !pages ? 'Waiting for audit results.' : 'No actionable findings.');
+}
+
+function resetAuditFilters() {
+  selectedRule = '';
+  auditSeverityFilter = 'all';
+  auditSearchQuery = $('input-audit-search').value = '';
+  filterAuditByCategory('all');
+}
+$('seo-clear').onclick = resetAuditFilters;
+$('seo-severity').onclick = e => {
+  const level = e.target.closest('[data-level]')?.dataset.level;
+  if (!level) return;
+  auditSeverityFilter = level === auditSeverityFilter ? 'all' : level;
+  auditLimit = 50;
+  renderAuditFindings();
+};
+$('seo-rules').onclick = e => {
+  const rule = e.target.closest('[data-rule]')?.dataset.rule;
+  if (!rule) return;
+  const next = selectedRule === rule ? '' : rule;
+  resetAuditFilters();
+  selectedRule = next;
+  renderAuditFindings();
+};
+$('seo-more').onclick = () => { auditLimit += 50; renderAuditFindings(); };
+$('audit-findings-tbody').onclick = e => {
+  const link = e.target.closest('[data-audit-url]');
+  if (link) { e.preventDefault(); inspectPage(link.dataset.auditUrl); }
+};
 async function refreshAudit() {
-  if (!current) return;
+  const owner = current;
+  const request = ++auditRequest;
   const banner = $('audit-status-banner');
+  const panel = $('wspane-audit').querySelector('section');
+  if (auditOwner !== owner) {
+    panel.hidden = true;
+    banner.style.display = 'flex';
+    banner.textContent = owner ? 'Loading audit…' : 'Select a crawl to see its audit.';
+    auditOwner = owner;
+    currentAuditFindings = [];
+    currentAuditSummary = null;
+    resetAuditFilters();
+  }
+  if (!owner) return;
   try {
-    const data = await api('/crawls/' + current + '/audit');
+    const data = await api('/crawls/' + encodeURIComponent(owner) + '/audit');
+    if (request !== auditRequest || owner !== current) return;
+    panel.hidden = false;
     currentAuditFindings = data.findings || [];
     currentAuditSummary = data.summary;
 
@@ -3144,35 +3203,24 @@ async function refreshAudit() {
           </div>
           <button class="primary btn-sm" onclick="triggerManualAudit()">⚡ Audit Current Pages Now</button>
         `;
-      } else if (currentAuditFindings.length === 0 && (data.counters?.evaluated ?? 0) > 0) {
-        banner.style.display = 'flex';
-        banner.style.background = 'var(--warn-subtle)';
-        banner.style.border = '1px solid var(--warn)';
-        banner.style.color = 'var(--fg)';
-        banner.innerHTML = `
-          <div style="display:flex;align-items:center;gap:10px">
-            <span>🛡️</span>
-            <b>Technical SEO audit findings not computed yet for this crawl snapshot.</b>
-          </div>
-          <button class="primary btn-sm" onclick="triggerManualAudit()">⚡ Run Technical SEO Audit (Instant)</button>
-        `;
       } else {
         banner.style.display = 'none';
       }
     }
 
-    $('stat-audit-crit').textContent = data.summary?.bySeverity?.critical ?? 0;
-    $('stat-audit-high').textContent = data.summary?.bySeverity?.high ?? 0;
-    $('stat-audit-med').textContent = data.summary?.bySeverity?.medium ?? 0;
-    $('stat-audit-low').textContent = (data.summary?.bySeverity?.low ?? 0) + (data.summary?.bySeverity?.info ?? 0);
-
-    updateAuditScoreAndStats();
+    updateAuditScoreAndStats(data.isRunning);
     renderAuditFindings();
-
-    // Populate comparison dropdown
+  } catch (err) {
+    if (request !== auditRequest || owner !== current) return;
+    panel.hidden = true;
+    banner.style.display = 'flex';
+    banner.innerHTML = 'Audit unavailable. <button class="btn-sm" onclick="refreshAudit()">Retry</button>';
+    return;
+  }
+  try {
     const crawlsData = await api('/crawls');
-    populateCompareTargetDropdown(crawlsData.crawls || [], current);
-  } catch (err) { console.error('Failed to load audit:', err); }
+    if (request === auditRequest && owner === current) populateCompareTargetDropdown(crawlsData.crawls || [], owner);
+  } catch (err) { console.error('Comparison list unavailable', err); }
 }
 
 window.triggerManualAudit = async function() {
@@ -3199,10 +3247,11 @@ function renderAuditFindings() {
 
   const q = auditSearchQuery.trim().toLowerCase();
   const filtered = currentAuditFindings.filter((f) => {
+    if (selectedRule && f.issueId !== selectedRule) return false;
     if (auditCategoryFilter !== 'all' && f.category !== auditCategoryFilter) return false;
     if (auditSeverityFilter !== 'all' && f.severity !== auditSeverityFilter) return false;
     if (q) {
-      const match = (f.issueId || '').toLowerCase().includes(q) ||
+      const match = ruleName(f.issueId).includes(q) || (f.issueId || '').toLowerCase().includes(q) ||
         (f.recommendation || '').toLowerCase().includes(q) ||
         (f.targetUrl || '').toLowerCase().includes(q);
       if (!match) return false;
@@ -3210,13 +3259,19 @@ function renderAuditFindings() {
     return true;
   });
 
-  if (filtered.length === 0) {
-    list.innerHTML = '<div style="text-align:center;color:var(--mute);padding:24px;border:1px dashed var(--line);border-radius:8px">No issues detected matching current filters. Great work!</div>';
+  const filters = [auditCategoryFilter, auditSeverityFilter].filter(x => x !== 'all');
+  if (selectedRule) filters.push(ruleName(selectedRule));
+  document.querySelectorAll('#seo-severity button, #seo-rules button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.level === auditSeverityFilter || b.dataset.rule === selectedRule)));
+  $('seo-matches').textContent = [Math.min(auditLimit,filtered.length) + ' of ' + filtered.length + ' matching findings', ...filters].join(' · ');
+  $('seo-more').hidden = filtered.length <= auditLimit;
+  if (!filtered.length) {
+    list.textContent = filters.length || q ? 'No matches. Try clearing your filters.' :
+      !currentAuditSummary?.evaluatedPages ? 'No pages evaluated yet.' : 'No findings in the current results.';
     return;
   }
-
-  list.innerHTML = filtered.map((f) => {
-    const sevClass = 'sev-' + f.severity;
+  list.innerHTML = filtered.slice(0,auditLimit).map((f) => {
+    const sevClass = levels.includes(f.severity) ? 'sev-' + f.severity : 'sev-info';
     const catLabel = f.category.toUpperCase();
     return `
       <div class="issue-card">
@@ -3228,7 +3283,7 @@ function renderAuditFindings() {
           </div>
           <span style="font-size:11px;color:var(--mute)">Confidence: ${Math.round(f.confidence * 100)}%</span>
         </div>
-        <div class="field-row"><b>Target URL:</b> <a href="#" onclick="event.preventDefault();inspectPage('${esc(f.targetUrl)}')">${esc(f.targetUrl)}</a></div>
+        <div class="field-row"><b>Target URL:</b> <a href="#" data-audit-url="${esc(f.targetUrl)}">${esc(f.targetUrl)}</a></div>
         <div class="issue-rec"><b>Recommendation:</b> ${esc(f.recommendation)}</div>
         ${f.evidence && Object.keys(f.evidence).length > 0 ? `<details><summary style="font-size:11px;color:var(--mute);cursor:pointer">Technical Evidence (JSON)</summary><pre style="margin:4px 0 0;font-size:11px;background:var(--bg);padding:8px;border-radius:4px">${esc(JSON.stringify(f.evidence, null, 2))}</pre></details>` : ''}
       </div>
@@ -3237,17 +3292,11 @@ function renderAuditFindings() {
 }
 
 $('input-audit-search')?.addEventListener('input', (e) => {
+  auditLimit = 50;
   auditSearchQuery = e.target.value;
   renderAuditFindings();
 });
 
-['crit', 'high', 'med', 'low'].forEach(sev => {
-  const map = { crit: 'critical', high: 'high', med: 'medium', low: 'low' };
-  $('filter-audit-' + sev)?.addEventListener('click', () => {
-    auditSeverityFilter = auditSeverityFilter === map[sev] ? 'all' : map[sev];
-    renderAuditFindings();
-  });
-});
 $('btn-export-audit-csv')?.addEventListener('click', () => { if (current) window.location.href = '/api/crawls/' + current + '/export?format=audit-csv'; });
 $('btn-export-audit-xlsx')?.addEventListener('click', () => { if (current) window.location.href = '/api/crawls/' + current + '/export?format=audit-xlsx'; });
 

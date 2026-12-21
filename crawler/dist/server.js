@@ -313,22 +313,19 @@ export function buildServer(manager, port = 3001, options = {}) {
             return reply.code(404).send({ error: 'Crawl not found' });
         const isRunning = manager.isRunning(id);
         const counters = manager.store.counters(id);
-        let findings = manager.getAuditFindings(id, {
-            category: q.category,
-            severity: q.severity,
-            search: q.search,
-        });
         let summary = manager.getAuditSummary(id);
-        // If findings are empty, but the crawl has evaluated pages and is not actively running, auto-generate!
-        if (findings.length === 0 && !isRunning && counters.evaluated > 0) {
+        if (!summary.totalFindings && !isRunning && counters.evaluated > 0) {
             try {
-                findings = manager.runAudit(id);
+                manager.runAudit(id);
                 summary = manager.getAuditSummary(id);
-            }
-            catch (err) {
-                // Fallback to empty if error
+            } catch {
+                return reply.code(500).send({ error: 'Audit calculation failed' });
             }
         }
+        const findings = manager.getAuditFindings(id, {
+            category: q.category, severity: q.severity, issueId: q.issueId,
+        }).filter(f => !q.search || [f.issueId, f.targetUrl, f.recommendation]
+            .some(value => String(value).toLowerCase().includes(String(q.search).toLowerCase())));
         return {
             crawlId: id,
             summary,

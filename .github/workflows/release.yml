@@ -8,7 +8,7 @@ on:
         default: false
   push:
     branches: [main, 'build/**']
-    paths: ['.github/workflows/release.yml', '.github/package.py', 'crawler/dist/core/asset-archive.js', 'crawler/upgrade.*', 'crawler/UPGRADE.md', 'crawler/LICENSE.txt']
+    paths: ['.github/workflows/release.yml', '.github/package.py', 'crawler/public/index.html', 'crawler/test/seo*', 'crawler/dist/core/asset-archive.js', 'crawler/upgrade.*', 'crawler/UPGRADE.md', 'crawler/LICENSE.txt']
     tags: ['v*']
 permissions:
   contents: read
@@ -39,6 +39,10 @@ jobs:
         run: |
           npm ci
           node --test --test-timeout=60000 test/*.test.js
+          if [ "$EDITION" = Standard ]; then
+            npx playwright install --with-deps chromium
+            node test/seo-browser.mjs
+          fi
           npm prune --omit=dev
       - name: Package ZIP and test extracted installation
         shell: bash

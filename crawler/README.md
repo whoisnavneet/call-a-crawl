@@ -49,3 +49,11 @@ See docs/SERVER.md, docs/TROUBLESHOOTING.md and deploy/. For system Node use the
 
 ## Release limitations
 Original TypeScript sources are unavailable; dist contains editable JavaScript. Browser binaries are not included. See LICENSE.txt for permitted use and third-party notices.
+
+## Technical SEO dashboard
+
+Open a crawl in Workspace and choose Technical Audit. The ring shows overall technical health out of 100 for the crawl. It stays blank while crawling or before pages are evaluated. It is not a prediction of search rankings.
+
+The severity bars show shares of all findings, including a separate informational level. Select a bar to filter, then use category and search to narrow the results. “What to fix first” ranks up to five non-informational rules by highest severity, then distinct affected URLs. Selecting a rule replaces existing filters. Open a target URL for inspection or expand its evidence. Clear filters restores the list. CSV and Excel export all findings.
+
+The local GET /api/crawls/:id/audit endpoint supports category, severity, issueId and search together. Filters apply to findings only. The summary always covers the entire crawl.
