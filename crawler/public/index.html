@@ -1136,6 +1136,11 @@ main>* { min-width:0; }
         <div class="row" style="gap:8px">
           <span class="tag" id="asset-active-crawl-lbl">Active Crawl</span>
           <span class="tag" id="asset-table-count">0 assets</span>
+          <label>File action <select id="asset-action">
+            <option value="download">Download</option>
+            <option value="upload">Upload to database</option>
+            <option value="both">Download + upload to database</option>
+          </select></label>
           <button class="btn-sm" id="btn-export-assets-csv">Export CSV</button>
           <button class="btn-sm" id="btn-export-assets-xlsx">Export Excel</button>
         </div>
@@ -1569,7 +1574,7 @@ main>* { min-width:0; }
         <div class="row" style="gap:12px;align-items:center">
           <label style="flex:2" data-tooltip="Direct connection string URI (e.g. postgres://user:pass@host:5432/dbname?sslmode=require)">
             Or Direct Connection URI
-            <input type="text" id="db-uri" placeholder="postgres://user:pass@host:5432/dbname" style="width:100%;margin-top:4px;font-family:monospace">
+            <input type="password" id="db-uri" placeholder="postgres://user:pass@host:5432/dbname" style="width:100%;margin-top:4px;font-family:monospace">
           </label>
           <label style="width:130px" data-tooltip="Prefix for created database tables">
             Table Prefix
@@ -1581,6 +1586,7 @@ main>* { min-width:0; }
         </div>
 
         <div class="row" style="gap:10px;align-items:center;padding:12px 0 4px;border-top:1px solid var(--line);margin-top:4px">
+          <label class="check"><input type="checkbox" id="db-files"> Enable manual asset uploads (PostgreSQL / MySQL, TLS required remotely)</label>
           <button class="primary" id="btn-sync-to-db" data-tooltip="Push current crawl records, URLs, assets, and SEO findings to the configured external database">
             🔄 Synchronize Crawl Data to External DB
           </button>
@@ -2958,7 +2964,7 @@ async function refreshAssets() {
           <td class="url" title="${esc(a.pageUrl)}"><a href="#" onclick="event.preventDefault();inspectPage('${esc(a.pageUrl)}')">${esc(a.pageUrl)}</a></td>
           <td>${dim}</td>
           <td>${esc(a.loading || '—')}</td>
-          <td><button class="btn-sm" data-asset-id="${Number(a.id)}" data-crawl="${esc(a.crawlId)}" title="Fetch current file from its source (HTTPS, up to 25 MiB)">Download</button> ${altDisplay}</td>
+          <td><button class="btn-sm" data-asset-id="${Number(a.id)}" data-crawl="${esc(a.crawlId)}" title="Fetch current file from its source (HTTPS, up to 25 MiB)">${assetLabel()}</button> ${altDisplay}</td>
         </tr>
       `;
     }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mute);padding:18px">No matching assets found.</td></tr>';
@@ -2976,25 +2982,44 @@ $('asset-filter-reset')?.addEventListener('click', () => {
   $('asset-filter-search').value = '';
   refreshAssets();
 });
+function assetLabel() {
+  return { download: 'Download', upload: 'Upload', both: 'Download + upload' }[$('asset-action').value];
+}
+$('asset-action').addEventListener('change', () => {
+  for (const button of document.querySelectorAll('button[data-asset-id]:enabled')) button.textContent = assetLabel();
+});
 $('assets-tbody').addEventListener('click', async event => {
   const button = event.target.closest('button[data-asset-id]');
   if (!button || button.disabled) return;
   button.disabled = true;
-  button.textContent = 'Downloading…';
+  const mode = $('asset-action').value;
+  button.textContent = 'Working…';
   try {
+    if (mode !== 'download') {
+      const { config } = await api('/admin/db/config');
+      if (!config.fileUploads) return alert('Enable file uploads under Settings → Database and save the configuration first.');
+      if (!confirm('Store the file contents and full source URL in the saved database? URLs may contain sensitive parameters.')) return;
+    }
     const path = '/api/crawls/' + encodeURIComponent(button.dataset.crawl) + '/assets/' + button.dataset.assetId + '/download';
-    const response = await fetch(path, { method: 'POST', headers: { 'X-Call-a-Crawl': 'download' } });
+    const response = await fetch(path, { method: 'POST', headers: { 'X-Call-a-Crawl': 'download', 'X-Asset-Action': mode } });
     if (!response.ok) throw new Error((await response.json()).error);
+    if (mode === 'upload') {
+      const stored = await response.json();
+      return alert('File stored in ' + stored.table + ' (' + stored.bytes + ' bytes).');
+    }
     const link = document.createElement('a');
     link.download = response.headers.get('content-disposition').split('"')[1];
     link.href = URL.createObjectURL(await response.blob());
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    if (mode === 'both') alert(response.headers.get('X-Asset-Upload') === 'saved'
+      ? 'Database copy saved. Browser download requested.'
+      : 'Browser download requested. Database upload unconfirmed. Check database settings and permissions.');
   } catch (err) {
     alert(err.message || 'File download failed');
   } finally {
     button.disabled = false;
-    button.textContent = 'Download';
+    button.textContent = assetLabel();
   }
 });
 $('btn-export-assets-csv')?.addEventListener('click', () => {
@@ -3717,6 +3742,7 @@ async function loadDbConfig() {
     if ($('db-pass') && document.activeElement !== $('db-pass')) $('db-pass').value = c.hasPassword ? '••••••••' : '';
     if ($('db-uri') && document.activeElement !== $('db-uri')) $('db-uri').value = c.connectionUri || '';
     if ($('db-prefix') && document.activeElement !== $('db-prefix')) $('db-prefix').value = c.tablePrefix || 'cac_';
+    $('db-files').checked = Boolean(c.fileUploads);
     if ($('db-ssl') && document.activeElement !== $('db-ssl')) $('db-ssl').checked = Boolean(c.ssl);
 
     const tag = $('db-conn-status-tag');
@@ -3745,6 +3771,7 @@ function getDbFormValues() {
     password: $('db-pass')?.value || '',
     connectionUri: $('db-uri')?.value.trim() || '',
     tablePrefix: $('db-prefix')?.value.trim() || 'cac_',
+    fileUploads: $('db-files').checked,
     ssl: Boolean($('db-ssl')?.checked),
   };
 }
