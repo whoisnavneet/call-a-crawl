@@ -229,11 +229,10 @@ export function buildServer(manager, port = 3001, options = {}) {
             logs: manager.store.logs(id, 200),
         };
     });
-    app.post('/api/crawls/:id/assets/:assetId/download', async (req, reply) => {
+    async function transferAsset(req, reply, mode) {
         const { id, assetId } = req.params;
         if (req.headers['x-call-a-crawl'] !== 'download' || !/^[1-9][0-9]{0,14}$/.test(assetId))
             return reply.code(400).send({ error: 'Invalid download request' });
-        const mode = req.headers['x-asset-action'] ?? 'download';
         if (!['download', 'upload', 'both'].includes(mode))
             return reply.code(400).send({ error: 'Unknown asset action' });
         const row = assetRow(manager.store.db, id, Number(assetId));
@@ -258,6 +257,13 @@ export function buildServer(manager, port = 3001, options = {}) {
         } catch {
             return reply.code(422).send({ error: 'Download failed. Use a direct public HTTPS file up to 25 MiB.' });
         }
+    }
+    app.post('/api/crawls/:id/assets/:assetId/download', (req, reply) =>
+        transferAsset(req, reply, req.headers['x-asset-action'] ?? 'download'));
+    app.post('/api/crawls/:id/assets/:assetId/transfer', async (req, reply) => {
+        if (!req.body || Object.keys(req.body).length !== 1 || !Object.hasOwn(req.body, 'action'))
+            return reply.code(400).send({ error: 'Supply only action (download, upload or both)' });
+        return transferAsset(req, reply, req.body.action);
     });
     app.get('/api/crawls/:id/assets', async (req, reply) => {
         const { id } = req.params;
