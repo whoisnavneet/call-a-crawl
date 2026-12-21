@@ -2,6 +2,9 @@
 
 Created by [Navneet Kumar](https://whoisnavneet.com/)
 
+## Native MCP (development branch)
+See [MCP setup and tools](MCP.md) for local read-only access and optional session crawls.
+
 ## Standalone ZIP
 Extract fully. Start with start.cmd on Windows or sh start.sh on Linux and macOS. Open http://127.0.0.1:3001. For optional rendering and PDF use the bundled bin/node (bin\node.exe on Windows) instead of node in the Chromium installation command below.
 
