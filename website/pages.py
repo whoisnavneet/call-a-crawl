@@ -1,3 +1,4 @@
+from beta import publish_beta
 from comparison import comparison
 from site_content import HOME_INTRO, FEATURE_SECTION, API_GUIDE, DOC_LINKS, CASE_TITLE, CASE_DESC, CASE_BODY, FAQ_TITLE, FAQ_DESC, FAQ_BODY, FAQ
 from guide import guide, note, screens, previews
@@ -111,3 +112,5 @@ page('changelog','Changelog','Release history and changes to the online service.
 page('status','Service status','Check online scan availability and the remaining shared quota.','<div class="panel" id="status" role="status">Checking…</div><p>The shared daily limit resets at 00:00 UTC. <a href="/tools/">Browser tools</a> work independently of scan availability.</p>')
 page('404','Page not found','This address does not point to a Call-a-Crawl page.','<section class="not-found panel"><div class="error-number" aria-hidden="true">404</div><h2>This link has reached a dead end.</h2><p>The page may have moved or the address may be incorrect. Continue exploring Call-a-Crawl.</p><div class="row"><a class="button" href="/">Back to homepage</a><a href="/download/">Download desktop app ↓</a></div><div class="resource-links"><a href="/crawler/">Website crawler</a><a href="/features/">Features</a><a href="/docs/">Documentation</a><a href="/faq/">FAQ</a></div></section>')
 (root/'sitemap.xml').write_text('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join('<url><loc>'+url+p+'</loc></url>' for p in links)+'</urlset>')
+
+publish_beta(root)
