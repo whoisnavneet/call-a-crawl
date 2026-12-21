@@ -68,7 +68,7 @@ def page(slug,title,desc,content,script='',hero=False):
     if slug in ("download", "docs", "get-started", "troubleshooting"):
         content = upgrade_link + content
     if slug in ('','download'):
-        js+='<link rel="stylesheet" href="/home.css?v=2"><script src="/home.js?v=3" defer></script>'
+        js+='<link rel="stylesheet" href="/home.css?v=3"><script src="/home.js?v=3" defer></script>'
     if not slug:
         form,rest=content.split('</form>',1)
         content=homepage(form+'</form>',rest)
@@ -84,7 +84,7 @@ def page(slug,title,desc,content,script='',hero=False):
     markup=f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{escape(label)}</title><meta name="author" content="Navneet Kumar"><meta property="og:site_name" content="{product}"><meta name="description" content="{escape(desc)}">
-<link rel="canonical" href="{url+path}"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css?v=106">
+<link rel="canonical" href="{url+path}"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css?v=107">
 <meta property="og:title" content="{escape(label)}"><meta property="og:type" content="website"><meta property="og:url" content="{url+path}"><meta property="og:description" content="{escape(desc)}">
 <meta name="twitter:card" content="summary"><meta name="twitter:title" content="{escape(label)}"><meta name="twitter:description" content="{escape(desc)}">
 <script type="application/ld+json">{json.dumps({'@context':'https://schema.org','@graph':schema})}</script>

@@ -38,7 +38,15 @@ try{
    assert.equal(await page.getAttribute('meta[name=author]','content'),'Navneet Kumar');
    assert.ok(await page.evaluate(()=>document.querySelector('.brand small').getBoundingClientRect().top >= document.querySelector('.brand span').getBoundingClientRect().bottom-1));
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),path);
-   await page.click('#theme');
+   const navDownload=page.locator('header nav a[href="/download/"]');
+   for(const mode of ['initial','switched']){
+    if(mode==='switched') await page.click('#theme');
+    assert.ok(await navDownload.evaluate(a=>{
+     const style=getComputedStyle(a);
+     return style.backgroundColor!=='rgba(0, 0, 0, 0)' && style.backgroundColor!==style.color &&
+       a.getBoundingClientRect().height>=34 && a.getBoundingClientRect().right<=innerWidth;
+    }),path);
+   }
    JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
    if(path==='/') {
     assert.equal(await page.locator('article a[href="/download/"]').first().innerText(),'Download free desktop app ↓');
