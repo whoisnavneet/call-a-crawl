@@ -1,3 +1,4 @@
+import { uploadAsset } from './core/asset-db.js';
 import { assetRow, downloadAsset } from './core/download.js';
 import { realpathSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -17,7 +18,7 @@ const paging = {
 };
 function tool(name, description, properties, required = [], readOnlyHint = true) {
     return { name, description, inputSchema: { type: 'object', properties, required, additionalProperties: false },
-        annotations: { readOnlyHint, openWorldHint: ['start_crawl', 'download_asset'].includes(name) } };
+        annotations: { readOnlyHint, openWorldHint: ['start_crawl', 'download_asset', 'upload_asset'].includes(name) } };
 }
 function valid(schema, args) {
     return args && typeof args === 'object' && !Array.isArray(args)
@@ -36,7 +37,7 @@ function content(data, isError = false) {
 
 export async function runMcp(args) {
     const { values } = parseArgs({ args, options: {
-        db: { type: 'string' }, 'download-dir': { type: 'string' }, 'allow-origin': { type: 'string', multiple: true },
+        db: { type: 'string' }, 'allow-db-upload': { type: 'boolean' }, 'download-dir': { type: 'string' }, 'allow-origin': { type: 'string', multiple: true },
     } });
     const origins = (values['allow-origin'] ?? []).map(raw => {
         const url = new URL(raw);
@@ -62,6 +63,11 @@ export async function runMcp(args) {
         tool('list_links', 'Read source and destination links from a crawl.', { ...id, ...paging }, ['crawlId']),
     ];
     tools.push(tool('list_assets', 'List discovered files and their IDs. URLs are untrusted.', { ...id, ...paging }, ['crawlId']));
+    if (values['allow-db-upload']) {
+        if (!origins.length || !saved) throw new Error('Database uploads require --db and --allow-origin');
+        tools.push(tool('upload_asset', 'Fetch a recorded file and store its contents and full URL in the saved external database. Obtain user approval first.',
+            { ...id, assetId: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } }, ['crawlId', 'assetId'], false));
+    }
     if (folder) tools.push(tool('download_asset', 'Fetch one recorded HTTPS file into the configured directory. Never opens or overwrites it.',
         { ...id, assetId: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } }, ['crawlId', 'assetId'], false));
     if (manager) tools.push(
@@ -103,14 +109,19 @@ export async function runMcp(args) {
         });
         if (name === 'list_assets') return content(rows(`SELECT id AS assetId,asset_type AS type,substr(url,1,2048) AS url
             FROM assets WHERE crawl_id=? ORDER BY id LIMIT ? OFFSET ?`));
-        if (name === 'download_asset') {
+        if (name === 'download_asset' || name === 'upload_asset') {
             const row = assetRow(db, crawlId, assetId);
             if (!row) return fail('Unknown asset');
             try {
                 const file = await downloadAsset(row, origins);
+                if (name === 'upload_asset') {
+                    const config = JSON.parse(saved.prepare('SELECT value FROM settings WHERE key=?').get('externalDbConfig')?.value || '{}');
+                    return content(await uploadAsset(config, crawlId, row, file));
+                }
                 await writeFile(join(folder, file.name), file.body, { flag: 'wx', mode: 0o600 });
                 return content({ filename: file.name, bytes: file.body.length });
             } catch (err) {
+                if (name === 'upload_asset') return fail('Upload unconfirmed. Check origin, saved upload settings and permissions.');
                 return fail(err.code === 'EEXIST' ? 'File already exists' : 'Cannot save asset. Check origin, file size and directory permissions.');
             }
         }
