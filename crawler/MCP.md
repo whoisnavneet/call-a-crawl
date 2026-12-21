@@ -60,3 +60,14 @@ For MCP, call `list_assets` with crawlId and optional limit and offset. To enabl
 Call `download_asset` with crawlId and numeric assetId from the list. One file is saved per call. No arbitrary URLs, output paths, or overwrites are accepted. Keep client approval enabled. Use a separate directory per project to avoid ID collisions.
 
 Both interfaces require a direct public HTTPS response on port 443 over IPv4, up to 25 MiB. Redirects, HTML, compressed transfer content encodings and authenticated sessions are unsupported. Filenames have an asset ID prefix and unrecognized or active extensions such as JavaScript receive a .bin suffix. Treat all downloaded files as untrusted.
+
+## Database copies of discovered files
+
+1. In the desktop database settings choose PostgreSQL or MySQL/MariaDB. Supply a trusted connection URI or explicit host, port, database, username and password. Enable verified TLS for remote hosts. Use a dedicated account with table creation and insert privileges (MySQL also needs UPDATE for duplicate handling).
+2. Check **Enable manual asset uploads** and save. The existing TCP connection test only confirms reachability. A successful upload confirms a database write.
+3. In **Assets**, select **File action** and choose Download, Upload to database, or Download + upload to database. Click the row action and confirm. Combined mode fetches once and still requests a browser download if the database write fails. The browser can separately block or cancel a local save.
+4. For MCP add `--allow-db-upload` alongside `--db` and `--allow-origin` and restart the client. This adds a tenth possible tool, `upload_asset`, with crawlId and numeric assetId. No download folder is needed for database-only uploads. Require user confirmation in the MCP client. Use only a trusted local settings database.
+
+The default table is cac_asset_files. A custom prefix can use ASCII letters, digits and underscores and must begin with a letter or underscore. The table contains the full source URL (potentially sensitive), filename, crawl and asset IDs, byte count, SHA-256, upload timestamp and binary content (BYTEA or LONGBLOB). Repeating the same file for the same crawl and asset ID keeps one copy. Changed bytes create a separate row. File uploads are manual and independent of crawl synchronization. Server size limits such as max_allowed_packet may be lower than the 25 MiB fetch limit.
+
+Protect the local SQLite file and backups because connector credentials are stored locally. The settings API masks the URI and password. Clear a saved URI before switching to individual fields. Do not expose the desktop API to the internet.
