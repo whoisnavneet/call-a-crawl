@@ -1,3 +1,4 @@
+from search_tools import directory, render_tools
 from upgrade import upgrade, upgrade_link
 from beta import publish_beta
 from comparison import comparison
@@ -19,8 +20,14 @@ publisher={'@type':'Organization','name':'Webline Cloud','url':'https://webline.
 def page(slug,title,desc,content,script='',hero=False):
     path='/'+slug+'/' if slug else '/'
     links.append(path)
+    is_tool=slug.startswith('tools/')
     label=title+' | '+product if slug else product+' — '+title
+    if slug in ('crawler','tools','features','download'):
+        subject={'crawler':'Free Website Crawler for Online SEO Audits','tools':'Free SEO Tools for Metadata, Sitemaps and Redirects','features':'Desktop Website Crawler Features','download':'Download the Free Desktop SEO Crawler'}[slug]
+        label=subject+' | '+product
     schema=[publisher,{'@type':'WebSite','name':product,'creator':creator,'publisher':publisher,'url':url+'/'}]
+    if not slug:
+        schema[1]['alternateName']='Call-a-Crawl'
     if slug != '404':
         schema.append({'@type':'WebPage','name':label,'url':url+path,'description':desc,'isPartOf':{'@type':'WebSite','url':url+'/'},'author':creator})
     if slug in ('','download','crawler','tools','features'):
@@ -41,6 +48,13 @@ def page(slug,title,desc,content,script='',hero=False):
         schema.append({'@type':'FAQPage','mainEntity':[{'@type':'Question','name':q,'acceptedAnswer':{'@type':'Answer','text':a}} for q,a in FAQ]})
     if slug and slug!='404':
         schema.append({'@type':'BreadcrumbList','itemListElement':[{'@type':'ListItem','position':1,'name':'Home','item':url+'/'},{'@type':'ListItem','position':2,'name':title,'item':url+path}]})
+    if is_tool:
+        crumbs=schema[-1]['itemListElement']
+        crumbs[-1]['position']=3
+        crumbs.insert(1,{'@type':'ListItem','name':'SEO tools','position':2,'item':url+'/tools/'})
+        schema.append({'@type':'WebApplication','name':title,'url':url+path,'description':desc,
+                       'publisher':publisher,'applicationCategory':'DeveloperApplication','operatingSystem':'Web browser',
+                       'offers':{'@type':'Offer','price':'0','priceCurrency':'USD'}})
     nav=''.join(f'<a href="/{s}/"'+(' aria-current="page"' if slug==s else '')+'>'+name+'</a>' for s,name in [('crawler','Crawler'),('tools','Tools'),('features','Features'),('docs','Docs'),('download','Download ↓')])
     if not slug:
         question='Does pasted HTML leave my browser?'
@@ -48,6 +62,8 @@ def page(slug,title,desc,content,script='',hero=False):
         content+=f'<details><summary>{question}</summary><p>{answer}</p></details>'
         schema.append({'@type':'FAQPage','mainEntity':[{'@type':'Question','name':question,'acceptedAnswer':{'@type':'Answer','text':answer}}]})
     js=f'<script src="/{script}.js?v=106" defer></script>' if script else ''
+    if script=='app':
+        js=js.replace('?v=106','?v=107')
     intro=f'<h1>{escape(title)}</h1><p class="lead">{escape(desc)}</p>'
     if slug in ("download", "docs", "get-started", "troubleshooting"):
         content = upgrade_link + content
@@ -56,6 +72,8 @@ def page(slug,title,desc,content,script='',hero=False):
         content=f'<div class="opening"><div>{intro}{HOME_INTRO if not slug else ''}{form}</form></div>{site_map()}</div>'+rest
     else:
         trail=f'<a href="/">Home</a> / {escape(title)}' if slug!='404' else ''
+        if is_tool:
+            trail=f'<a href="/">Home</a> / <a href="/tools/">SEO tools</a> / {escape(title)}'
         content=f'<div class="trail">{trail}</div>'+intro+content
     layout='comparison-page' if slug=='compare' else 'illustrated' if slug in ('docs','features') else ''
     markup=f'''<!doctype html>
@@ -76,7 +94,7 @@ def page(slug,title,desc,content,script='',hero=False):
         dest=root/'404.html'
         links.pop()
         markup=markup.replace(f'<link rel="canonical" href="{url+path}">','<meta name="robots" content="noindex">')
-    dest.parent.mkdir(exist_ok=True)
+    dest.parent.mkdir(exist_ok=True,parents=True)
     dest.write_text(markup)
 scan='''<form id="scan" class="panel"><label for="url">Website URL</label><input id="url" type="text" inputmode="url" placeholder="Enter a website or choose a saved example" autocomplete="url">
 <div class="row"><button class="primary" value="seo">Analyze SEO</button><button value="crawl">Crawl Website</button></div>
@@ -92,12 +110,13 @@ desktop='''<section id="desktop-next" class="desktop"><div><h2>Need more than 25
 <p class="compare-entry"><a href="/compare/">Call-a-Crawl vs Screaming Frog vs Firecrawl →</a> Compare free limits, pricing and desktop features.</p>
 <h2>Before you scan</h2><details><summary>How many pages can I check?</summary><p>Analyze SEO checks one page. Crawl Website follows links on the same HTTPS origin up to 25 pages. A live scan uses one of five shared starts per day. Saved reports and pasted HTML are free of quota limits.</p></details>
 <details><summary>Can I check a site that uses JavaScript?</summary><p>The online checker reads the original HTML. Use the <a href="/get-started/">desktop app with Chromium</a> for rendered pages.</p></details>'''
-page('','Free SEO Checker & Website Crawler','Check titles, headings, links and indexing rules on one page, or follow internal links across up to 25 pages.',scan+desktop,'seo',True)
-page('crawler','Website Crawler','Crawl up to 25 pages on one HTTPS site. Review page titles, HTTP responses and technical SEO findings.',scan.replace('<button class="primary" value="seo">Analyze SEO</button><button value="crawl">Crawl Website</button>','<button class="primary" value="crawl">Crawl Website</button><button value="seo">Analyze SEO</button>')+compare()+'<p><a href="/compare/">Compare desktop crawlers</a> or read the <a href="/docs/">crawl rules</a> or <a href="/troubleshooting/">diagnose a stopped scan</a>.</p>','seo',True)
+page('','Free SEO Checker & Website Crawler','Check titles, headings, links and indexing rules on one page, or follow internal links across up to 25 pages.',scan+desktop+'<section><h2>Check a page or a whole site</h2><p>Use the <a href="/crawler/">online website crawler</a> to follow internal links, or review the <a href="/features/">desktop SEO audit features</a> for larger sites. Already installed? See the <a href="/upgrade/">upgrade and rollback guide</a>.</p></section>'+directory(),'seo',True)
+page('crawler','Website Crawler','Crawl up to 25 pages on one HTTPS site. Review page titles, HTTP responses and technical SEO findings.',scan.replace('<button class="primary" value="seo">Analyze SEO</button><button value="crawl">Crawl Website</button>','<button class="primary" value="crawl">Crawl Website</button><button value="seo">Analyze SEO</button>')+'''<section><h2>How to investigate a broken link</h2><p>Start with a public HTTPS page you manage. Choose <strong>Crawl Website</strong> to follow internal links across up to 25 pages. The report covers the pages reached during this scan. A page with no incoming links may be absent.</p><p>Suppose your help page links to an old pricing page that returns HTTP 404. Check the destination in the report, update the link on the help page, then repeat the crawl from the same starting URL. If the old address redirects, use the <a href="/tools/redirect-checker/">redirect chain checker</a> to review each hop.</p><p>For a larger example, see the <a href="/case-study/">2,000-page desktop crawl case study</a> or explore <a href="/features/">desktop crawl settings and reports</a>.</p></section>'''+compare()+'<p><a href="/compare/">Compare desktop crawlers</a> or read the <a href="/docs/">crawl rules</a> or <a href="/troubleshooting/">diagnose a stopped scan</a>.</p>','seo',True)
 page('compare','Call-a-Crawl vs Screaming Frog vs Firecrawl','Compare free crawl limits, pricing, SEO audits and data extraction. See how Call-a-Crawl performed in a 500-page local test.',comparison(),'compare')
 page('features','Desktop crawler features','Find duplicate pages, trace internal links and extract content with the free desktop crawler for Windows, Linux and macOS.','<div class="row"><a class="button" href="/download/">Download free</a><a href="/docs/#crawl">Follow the desktop guide →</a><a href="/compare/">Compare with Screaming Frog and Firecrawl →</a></div>'+note+feature_catalog()+compare()+FEATURE_SECTION+'<div class="row"><a class="button" href="/download/">Download the app ↓</a><a href="/get-started/">Installation guide →</a></div>')
 page('troubleshooting','Troubleshooting','Resolve startup errors, SQLite locks, missing Chromium, blocked URLs and online scan limits.',troubleshooting())
-page('tools','SEO browser tools','Check meta tags, robots.txt, XML sitemaps, HTTP headers and redirect chains locally in your browser.','''<div id="tabs" class="tabs"></div><div class="panel"><h2 id="tooltitle"></h2><p id="hint"></p><label for="source">Source input</label><textarea id="source" rows="9"></textarea><button id="run" class="primary">Analyze</button> <button id="clear">Clear</button><pre id="result" role="status" hidden></pre></div>''','app')
+page('tools','SEO browser tools','Check meta tags, robots.txt, XML sitemaps, HTTP headers and redirect chains locally in your browser.','''<div id="tabs" class="tabs"></div><div class="panel"><h2 id="tooltitle"></h2><p id="hint"></p><label for="source">Source input</label><textarea id="source" rows="9"></textarea><button id="run" class="primary">Analyze</button> <button id="clear">Clear</button><pre id="result" role="status" hidden></pre></div>'''+directory()+'<p><a href="/crawler/">Run a website crawl</a> or <a href="/docs/">learn how to interpret SEO findings</a>.</p>','app')
+render_tools(page)
 page('download','Download Call-a-Crawl','Version 0.9.2 for Windows, Linux and macOS. Standalone includes Node.js. Standard requires Node.js 22.13 or later.',f'''<form id="download" class="panel"><label for="edition">Platform and edition</label><select id="edition">{''.join('<option value="'+e+'">'+e.replace('-Standalone',' · Standalone')+'</option>' for e in editions)}</select>
 <label for="email">Email (optional)</label><input id="email" type="email" maxlength="254" autocomplete="email">
 <label><input type="checkbox" id="consent"> I agree to store my email and registration date for download interest. <a href="/troubleshooting/">Troubleshooting</a><a href="/privacy/">Privacy</a></label><div id="verify"></div><p id="notice" role="status"></p><button class="primary">Download ZIP ↓</button></form>
@@ -107,7 +126,7 @@ online_guide='''<p>Choose <a href="/">Analyze SEO</a> to check one page or <a hr
 <p>Start with <b>SEO findings</b> for one page or <b>What to fix first</b> for a crawl. The <a href="/download/">desktop app</a> includes fix recommendations in its technical audit. Open Issues to see every finding, then Page details to inspect the underlying markup data. In a crawl, Pages also shows skipped URLs and reasons.</p>
 <details><summary>How scores work</summary><p>Each applicable check has equal weight. Ratings range from Poor (below 50) to Needs work (50–74), Good (75–89) and Excellent (90–100). A crawl averages scored pages and excludes skipped URLs. Duplicate titles and descriptions appear in Issues without changing the score. Scores describe the supplied markup and do not predict rankings. Copy the report or print it to PDF before closing the tab.</p></details>
 <details><summary>Online scan limits and saved examples</summary><p>Check <a href="/status/">service status</a> first. Saved reports for isitfree.webline.cloud, webline.cloud, whoisnavneet.com and example.com cost zero starts. Select a saved report, or enter one of these exact hosts. Other verified live starts count once, including blocked attempts. The shared limit resets at midnight UTC. Keep this tab open. Scans stop at 25 pages, depth three or midnight UTC. Each page requires a fresh robots check. Rules are interpreted conservatively. Redirects, query strings, encoded paths and non-HTTPS addresses are refused. Requests time out after 10 seconds and HTML is limited to 1 MiB per page.</p></details>'''+note
-page('docs','SEO audit and website crawler guide','Learn how to read your online SEO report, run a desktop crawl, investigate broken links and export findings with step-by-step screenshots.',DOC_LINKS+guide(online_guide)+API_GUIDE)
+page('docs','SEO audit and website crawler guide','Learn how to read your online SEO report, run a desktop crawl, investigate broken links and export findings with step-by-step screenshots.',DOC_LINKS+guide(online_guide)+API_GUIDE+directory())
 page('upgrade','Upgrade Call-a-Crawl','Move your desktop crawl history to a newer build while keeping the original database ready for rollback.',upgrade)
 page('case-study',CASE_TITLE,CASE_DESC,CASE_BODY)
 page('faq',FAQ_TITLE,FAQ_DESC,FAQ_BODY)

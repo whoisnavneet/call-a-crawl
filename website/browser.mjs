@@ -18,7 +18,7 @@ try{
  for(const width of [360,1366]){
   const page=await browser.newPage({viewport:{width,height:850}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  for(const path of ['/','/crawler/','/tools/','/docs/','/upgrade/','/get-started/','/about/','/privacy/','/terms/','/status/','/download/','/changelog/','/404.html','/compare/','/features/','/troubleshooting/','/case-study/','/faq/']){
+  for(const path of ['/','/crawler/','/tools/','/tools/meta-tag-checker/','/tools/robots-txt-checker/','/tools/xml-sitemap-checker/','/tools/http-header-checker/','/tools/redirect-checker/','/docs/','/upgrade/','/get-started/','/about/','/privacy/','/terms/','/status/','/download/','/changelog/','/404.html','/compare/','/features/','/troubleshooting/','/case-study/','/faq/']){
    await page.goto(base+path);
    if(path==='/upgrade/'){
     assert.equal(await page.locator('.route li').count(),4);
@@ -184,6 +184,19 @@ try{
     await page.unrouteAll();
    }
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),path);
+   if(path.startsWith('/tools/') && path!=='/tools/'){
+    assert.equal(await page.getAttribute('link[rel=canonical]', 'href'),'https://crawl.webline.cloud'+path);
+    await page.click('#sample');
+    const result=JSON.parse(await page.innerText('#result'));
+    const key=path.split('/')[2];
+    if(key==='meta-tag-checker') assert.equal(result.imagesMissingAlt,1);
+    if(key==='robots-txt-checker') assert.equal(result.disallow.length,1);
+    if(key==='xml-sitemap-checker') assert.equal(result.duplicates,1);
+    if(key==='http-header-checker') assert.equal(result.headers['x-robots-tag'],'noindex');
+    if(key==='redirect-checker') assert.equal(result.statuses.length,2);
+    await page.click('#clear');
+    assert.ok(await page.isHidden('#result'));
+   }
    if(path==='/tools/'){
     const inputs=['<title>Demo</title>','User-agent: *','<urlset><url><loc>https://example.org</loc></url></urlset>','HTTP/2 200','HTTP/2 301'];
     for(const [i,b] of (await page.locator('#tabs button').all()).entries()){
