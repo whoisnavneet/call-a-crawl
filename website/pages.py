@@ -1,3 +1,4 @@
+from upgrade import upgrade, upgrade_link
 from beta import publish_beta
 from comparison import comparison
 from site_content import HOME_INTRO, FEATURE_SECTION, API_GUIDE, DOC_LINKS, CASE_TITLE, CASE_DESC, CASE_BODY, FAQ_TITLE, FAQ_DESC, FAQ_BODY, FAQ
@@ -48,6 +49,8 @@ def page(slug,title,desc,content,script='',hero=False):
         schema.append({'@type':'FAQPage','mainEntity':[{'@type':'Question','name':question,'acceptedAnswer':{'@type':'Answer','text':answer}}]})
     js=f'<script src="/{script}.js?v=106" defer></script>' if script else ''
     intro=f'<h1>{escape(title)}</h1><p class="lead">{escape(desc)}</p>'
+    if slug in ("download", "docs", "get-started", "troubleshooting"):
+        content = upgrade_link + content
     if hero:
         form,rest=content.split('</form>',1)
         content=f'<div class="opening"><div>{intro}{HOME_INTRO if not slug else ''}{form}</form></div>{site_map()}</div>'+rest
@@ -103,6 +106,7 @@ online_guide='''<p>Choose <a href="/">Analyze SEO</a> to check one page or <a hr
 <details><summary>How scores work</summary><p>Each applicable check has equal weight. Ratings range from Poor (below 50) to Needs work (50–74), Good (75–89) and Excellent (90–100). A crawl averages scored pages and excludes skipped URLs. Duplicate titles and descriptions appear in Issues without changing the score. Scores describe the supplied markup and do not predict rankings. Copy the report or print it to PDF before closing the tab.</p></details>
 <details><summary>Online scan limits and saved examples</summary><p>Check <a href="/status/">service status</a> first. Saved reports for isitfree.webline.cloud, webline.cloud, whoisnavneet.com and example.com cost zero starts. Select a saved report, or enter one of these exact hosts. Other verified live starts count once, including blocked attempts. The shared limit resets at midnight UTC. Keep this tab open. Scans stop at 25 pages, depth three or midnight UTC. Each page requires a fresh robots check. Rules are interpreted conservatively. Redirects, query strings, encoded paths and non-HTTPS addresses are refused. Requests time out after 10 seconds and HTML is limited to 1 MiB per page.</p></details>'''+note
 page('docs','SEO audit and website crawler guide','Learn how to read your online SEO report, run a desktop crawl, investigate broken links and export findings with step-by-step screenshots.',DOC_LINKS+guide(online_guide)+API_GUIDE)
+page('upgrade','Upgrade Call-a-Crawl','Move your desktop crawl history to a newer build while keeping the original database ready for rollback.',upgrade)
 page('case-study',CASE_TITLE,CASE_DESC,CASE_BODY)
 page('faq',FAQ_TITLE,FAQ_DESC,FAQ_BODY)
 page('privacy','Privacy and data rights','Browser tools and pasted HTML checks process your input locally.','''<h2>Online scans</h2><p>Online scans check the public website you enter. We keep limited service and security records to protect the scanner and manage daily limits, but do not store scanned page HTML in our database. Saved examples are previously generated reports. Avoid entering private or confidential URLs.</p><h2>Downloads and storage</h2><p>We count app download button clicks in aggregate, without tracking cookies. Verified ZIP requests are counted separately. Email is optional and saved only with your consent. GitHub and Cloudflare handle their own service data. Cloudflare Web Analytics measures aggregate traffic without tracking cookies.</p><h2>Cookies and preferences</h2><p>Essential security and consent storage keep the site working. You can accept or reject optional preference storage (such as saving your theme) and change your choice using Cookie settings in the footer. Rejecting optional storage does not block scans or downloads.</p><h2>Access, correction and deletion</h2><p>Contact <a href="mailto:info@webline.cloud">info@webline.cloud</a> from the registered email. Never include passwords. Desktop data stays on your machine unless you configure external services or share reports.</p>''')

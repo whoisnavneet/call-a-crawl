@@ -18,8 +18,17 @@ try{
  for(const width of [360,1366]){
   const page=await browser.newPage({viewport:{width,height:850}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  for(const path of ['/','/crawler/','/tools/','/docs/','/get-started/','/about/','/privacy/','/terms/','/status/','/download/','/changelog/','/404.html','/compare/','/features/','/troubleshooting/','/case-study/','/faq/']){
+  for(const path of ['/','/crawler/','/tools/','/docs/','/upgrade/','/get-started/','/about/','/privacy/','/terms/','/status/','/download/','/changelog/','/404.html','/compare/','/features/','/troubleshooting/','/case-study/','/faq/']){
    await page.goto(base+path);
+   if(path==='/upgrade/'){
+    assert.equal(await page.locator('.route li').count(),4);
+    assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.migration a[href^="#"]')].every(a=>document.getElementById(a.hash.slice(1)))));
+    await page.locator('.migration summary').first().click();
+    assert.equal(await page.locator('.migration details[open]').count(),1);
+   }
+   if(['/docs/','/get-started/','/download/','/troubleshooting/'].includes(path)){
+    assert.ok(await page.locator('main a[href="/upgrade/"]').count());
+   }
    assert.equal(await page.locator('h1').count(),1);
    assert.ok((await page.title()).includes('Call-a-Crawl by Webline Cloud'));
    // The portfolio domain is a requested sample, never a visible creator byline.
