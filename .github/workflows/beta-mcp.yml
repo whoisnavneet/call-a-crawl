@@ -2,11 +2,14 @@ name: Publish MCP testing packages
 on:
   push:
     branches: [beta/mcp-assets-1]
-    paths: ['.github/workflows/beta-mcp.yml']
+    paths:
+      - '.github/workflows/beta-mcp.yml'
+      - 'crawler/**'
 permissions:
   contents: read
 jobs:
   build:
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
