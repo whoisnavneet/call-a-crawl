@@ -7,8 +7,8 @@ body:has(.pitch) header nav a:last-child{border-bottom:2px solid var(--accent);f
 .product-type,.field-test small:first-child{font-size:13px;font-weight:650;letter-spacing:.04em;color:var(--muted);margin:0}
 .promise{font-size:clamp(16px,1.4vw,19px);line-height:1.52;max-width:43ch;margin-bottom:28px}
 .actions,.install-strip,.field-test{display:flex;align-items:center;flex-wrap:wrap;gap:20px}
-.install{display:inline-block;background:var(--btn);color:#082420;border:0;padding:16px 22px;font-weight:750;text-decoration:none;transition:transform .18s}
-.install:hover{color:#082420;text-decoration:none;transform:translateY(-2px);box-shadow:0 5px 0 #128577}
+.install{display:inline-block;background:var(--btn);color:var(--bg);border:0;padding:16px 22px;font-weight:750;text-decoration:none;transition:transform .18s}
+.install:hover{color:var(--bg);text-decoration:none;transform:translateY(-2px);box-shadow:0 5px 0 #128577}
 .actions a+a{font-size:15px;color:var(--text)}
 .platforms{font-size:14px;margin:18px 0 0;font-weight:600;color:var(--text)}
 .showcase{position:relative;isolation:isolate;padding:20px 0}

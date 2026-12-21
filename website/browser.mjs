@@ -76,6 +76,15 @@ try{
     assert.equal(await page.locator('#edition option[value$="Standalone"]').count(),5);
     await page.selectOption('#edition','Windows-x64-Standalone');
     assert.ok(await page.locator('#download').evaluate(el=>el.checkValidity()));
+    await page.route('**/api/signup',route=>route.fulfill({json:{ok:true}}));
+    await page.route('https://github.com/**',route=>route.fulfill({status:204}));
+    await page.evaluate(()=>{window.turnstile={render:(_,opts)=>{queueMicrotask(()=>opts.callback('fixture'));return 1},remove(){}}});
+    const signup=page.waitForRequest(r=>r.url().endsWith('/api/signup'));
+    const zip=page.waitForRequest(r=>r.url().endsWith('/Call-a-Crawl-0.9.2-Windows-x64-Standalone.zip'));
+    await page.click('#download .primary');
+    assert.equal((await signup).postDataJSON().email,'');
+    assert.equal((await zip).url(),'https://github.com/whoisnavneet/call-a-crawl/releases/download/v0.9.2/Call-a-Crawl-0.9.2-Windows-x64-Standalone.zip');
+    await page.unrouteAll();
    }
    if(path==='/404.html'){
     assert.ok(await page.locator('.error-number').isVisible());

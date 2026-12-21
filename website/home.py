@@ -40,7 +40,7 @@ def homepage(checker, report):
 </section>
 <section id="online" class="try-online">
 <div><h2>Start with one URL</h2><p>Check titles, headings, links and indexing rules on one page, or follow internal links across up to 25 pages.</p>
-<p>Want to see a result first? <button type="button" id="run-example" hidden>Open the IsItFree sample report →</button></p>
+<p><button type="button" id="run-example" hidden>Open the IsItFree sample report →</button></p>
 <a href="/crawler/">Open the online website crawler</a></div>
 {checker}</section>
 {report}

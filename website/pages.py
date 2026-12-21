@@ -68,7 +68,7 @@ def page(slug,title,desc,content,script='',hero=False):
     if slug in ("download", "docs", "get-started", "troubleshooting"):
         content = upgrade_link + content
     if slug in ('','download'):
-        js+='<link rel="stylesheet" href="/home.css?v=1"><script src="/home.js?v=1" defer></script>'
+        js+='<link rel="stylesheet" href="/home.css?v=2"><script src="/home.js?v=2" defer></script>'
     if not slug:
         form,rest=content.split('</form>',1)
         content=homepage(form+'</form>',rest)
