@@ -1,3 +1,4 @@
+import { assetRow, downloadAsset } from './core/download.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
@@ -226,6 +227,21 @@ export function buildServer(manager, port = 3001, options = {}) {
             filtered: queryResult.filtered,
             logs: manager.store.logs(id, 200),
         };
+    });
+    app.post('/api/crawls/:id/assets/:assetId/download', async (req, reply) => {
+        const { id, assetId } = req.params;
+        if (req.headers['x-call-a-crawl'] !== 'download' || !/^[1-9][0-9]{0,14}$/.test(assetId))
+            return reply.code(400).send({ error: 'Invalid download request' });
+        const row = assetRow(manager.store.db, id, Number(assetId));
+        if (!row) return reply.code(404).send({ error: 'Unknown asset' });
+        try {
+            const file = await downloadAsset(row);
+            return reply.header('Content-Disposition', 'attachment; filename="' + file.name + '"')
+                .header('X-Content-Type-Options', 'nosniff').header('Cache-Control', 'no-store')
+                .type('application/octet-stream').send(file.body);
+        } catch {
+            return reply.code(422).send({ error: 'Download failed. Use a direct public HTTPS file up to 25 MiB.' });
+        }
     });
     app.get('/api/crawls/:id/assets', async (req, reply) => {
         const { id } = req.params;
