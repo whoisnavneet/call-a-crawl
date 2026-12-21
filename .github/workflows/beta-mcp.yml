@@ -1,0 +1,103 @@
+name: Publish MCP testing packages
+on:
+  push:
+    branches: [beta/mcp-assets-1]
+    paths: ['.github/workflows/beta-mcp.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify application source
+        run: |
+          test -f crawler/package-lock.json
+          test -f crawler/dist/cli.js
+          test -f crawler/public/index.html
+      - name: Install and test
+        working-directory: crawler
+        run: |
+          npm ci
+          npm test
+          node ../.github/smoke.mjs
+          node dist/cli.js help 2>&1 | grep -F "Created by Navneet Kumar (https://whoisnavneet.com)"
+      - name: Package standard ZIP
+        run: |
+          mkdir -p release
+          (cd crawler && zip -qr ../release/Call-a-Crawl-0.9.3-beta.1-Standard.zip . -x 'node_modules/*' '.env' '*.sqlite*' 'bin/*' 'data/*')
+          (cd release && sha256sum *.zip > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-packages
+          path: release/
+  standalone:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, platform: Linux-x64}
+          - {os: ubuntu-24.04-arm, platform: Linux-arm64}
+          - {os: windows-latest, platform: Windows-x64}
+          - {os: macos-15-intel, platform: macOS-x64}
+          - {os: macos-latest, platform: macOS-arm64}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+        working-directory: crawler
+      - run: npm test
+        working-directory: crawler
+      - run: npm prune --omit=dev
+        working-directory: crawler
+      - name: Bundle runtime and application
+        shell: bash
+        run: |
+          rm -rf crawler/bin crawler/data
+          mkdir -p crawler/bin release
+          node -e "require('fs').copyFileSync(process.execPath,'crawler/bin/'+(process.platform==='win32'?'node.exe':'node'))"
+          if [ "$RUNNER_OS" != Windows ]; then chmod +x crawler/bin/node; fi
+          curl --fail --location --retry 3 "https://raw.githubusercontent.com/nodejs/node/$(node -v)/LICENSE" -o crawler/bin/NODE-LICENSE.txt
+          test -s crawler/bin/NODE-LICENSE.txt
+          (cd crawler && node ../.github/smoke.mjs ./bin/node$([ "$RUNNER_OS" = Windows ] && echo .exe || true))
+          python -c "import shutil; shutil.make_archive('release/Call-a-Crawl-0.9.3-beta.1-${{ matrix.platform }}-Standalone','zip','crawler')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standalone-${{ matrix.platform }}
+          path: release/*.zip
+  publish:
+    if: github.ref == 'refs/heads/beta/mcp-assets-1'
+    needs: [build, standalone]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-packages
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: standalone-*
+          merge-multiple: true
+          path: release
+      - uses: actions/checkout@v4
+        with:
+          path: source
+      - name: Generate combined checksums
+        run: |
+          cd release
+          test "$(ls *.zip | wc -l)" -eq 6
+          for f in *.zip; do unzip -tq "$f"; done
+          sha256sum *.zip > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Publish verified packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create --prerelease --latest=false v0.9.3-beta.1 --target "$GITHUB_SHA" release/* --repo "$GITHUB_REPOSITORY" --title "Call-a-Crawl by Webline Cloud 0.9.3-beta.1" --notes-file source/crawler/RELEASE-NOTES.md
