@@ -115,6 +115,15 @@ try{
      await page.locator('#systems').getByText(os,{exact:true}).click();
      assert.ok(await page.isVisible('section[data-system="'+os+'"] .command button'));
     }
+    await page.click('#start a[href="#troubleshooting"]');
+    await page.waitForURL(base+'/docs/#troubleshooting');
+    assert.ok(await page.locator('#troubleshooting h2').first().evaluate(el=>el.getBoundingClientRect().top < innerHeight));
+    assert.equal(await page.locator('#troubleshooting .issues details').count(),16);
+    await page.fill('#filter','ECONNREFUSED');
+    assert.equal(await page.locator('.issues details:visible').count(),1);
+    await page.locator('.issues details:visible summary').click();
+    assert.match(await page.innerText('.issues details[open]'),/api\/health/);
+    await page.locator('.issues details:visible summary').click();
     await page.fill('#filter','Chromium');
     await page.fill('#doc-query','EADDRINUSE');
     await page.locator('#doc-results a').first().click();
