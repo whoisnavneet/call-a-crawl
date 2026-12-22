@@ -59,7 +59,6 @@ def publish_beta(root):
 <p>Keep the API local. Confirm writes, protect credentials and review URLs for private parameters. <a href="{guide}">Full technical reference</a> · <a href="#beta-help">Troubleshoot transfers</a></p></section>''')
     change('features','Native MCP is not bundled in v0.9.2. An independently developed adapter could call the REST API.',f'Stable v0.9.2 supports REST and CLI. The beta adds local MCP with up to 11 tools for crawl analysis, session crawls and file transfers. {docs}.')
     lead('features',f'<p><strong>In beta</strong> · Download discovered assets, upload their bytes to a database or do both in one request. {beta} · <a href="/changelog/#upcoming">Upcoming features</a></p>')
-    change('faq','No native MCP server ships in v0.9.2. A separate MCP adapter could call the REST API; it is not included or tested.','Yes, in v0.9.3-beta.1. Local stdio supports six read-only tools and five optional tools for session crawls and file transfers. Stable v0.9.2 supports REST and CLI.')
     lead('faq',f'<p>{beta} · {docs}</p>')
     change('compare','No built-in MCP server in v0.9.2.','Native MCP is available separately in the <a href="/download/#beta">beta</a>.')
     change('compare','Ideas include an MCP server, AI-assisted','Native MCP is in beta. Ideas include AI-assisted')

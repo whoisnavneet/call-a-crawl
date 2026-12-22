@@ -6,5 +6,105 @@ CASE_DESC = "Real-world Call-a-Crawl results: a 2,000-page IsItFree desktop craw
 CASE_BODY = "<div class=\"row\"><a class=\"button\" href=\"/download/\">Download free desktop app ↓</a><a href=\"/get-started/\">Installation guide →</a></div><h2>Project and objective</h2><p>IsItFree is a software license directory with port, extension, license and website-viewing tools. The crawl aimed to establish site coverage, identify repeated technical findings and create a baseline for later comparisons.</p><h2>Historical desktop crawl</h2><p>The archived v0.7.0 screenshots document a 2,000-page crawl in 5 minutes 42 seconds, approximately 5.85 pages per second. This is historical evidence, not a v0.9.2 benchmark or proof of ranking improvement.</p><div class=\"gallery\"><figure class=\"app-shot\"><button type=\"button\" class=\"shot-open\" aria-label=\"Enlarge A completed 2,000-page crawl with shortcuts to results, graph and audit\"><span class=\"shot-frame\"><img width=\"516\" height=\"337\" src=\"/screens/workspace.webp\" loading=\"lazy\" alt=\"A completed 2,000-page crawl with shortcuts to results, graph and audit\"></span></button><figcaption>A completed 2,000-page crawl with shortcuts to results, graph and audit</figcaption></figure><figure class=\"app-shot\"><button type=\"button\" class=\"shot-open\" aria-label=\"Enlarge An exported IsItFree audit with a health score and findings by URL\"><span class=\"shot-frame\"><img width=\"1892\" height=\"973\" src=\"/screens/audit.webp\" loading=\"lazy\" alt=\"An exported IsItFree audit with a health score and findings by URL\"></span></button><figcaption>An exported IsItFree audit with a health score and findings by URL</figcaption></figure></div><h2>Separate online snapshot: December 18, 2026, 07:02 UTC</h2><p>The saved online JSON contains five pages, not the full desktop export. All five returned HTTP 200. The homepage contained two H1 headings; each other page contained one. All five lacked detected Content-Security-Policy, Strict-Transport-Security and Permissions-Policy headers; all five had detected X-Content-Type-Options and Referrer-Policy. These are passive review flags, not confirmed vulnerabilities.</p><table><caption>Saved online page evidence</caption><thead><tr><th scope=\"col\">Page</th><th scope=\"col\">HTTP</th><th scope=\"col\">H1</th><th scope=\"col\">Response</th></tr></thead><tbody><tr><th scope=\"row\">Homepage</th><td>200</td><td>2</td><td>310 ms</td></tr><tr><th scope=\"row\">/extensions/</th><td>200</td><td>1</td><td>201 ms</td></tr><tr><th scope=\"row\">/licenses/</th><td>200</td><td>1</td><td>260 ms</td></tr><tr><th scope=\"row\">/ports/</th><td>200</td><td>1</td><td>197 ms</td></tr><tr><th scope=\"row\">/viewer/</th><td>200</td><td>1</td><td>188 ms</td></tr></tbody></table><p>Recorded response times are not Core Web Vitals or representative performance measurements.</p><div class=\"row\"><a class=\"button\" href=\"/reports/isitfree.webline.cloud.json\" download>Download saved JSON report</a><a href=\"/crawler/\">Open saved report in online crawler →</a></div><h2>Report archive and status</h2><table><thead><tr><th scope=\"col\">Report</th><th scope=\"col\">Status</th></tr></thead><tbody><tr><th scope=\"row\">Desktop crawl and audit screenshots</th><td>Available above</td></tr><tr><th scope=\"row\">Five-page online JSON</th><td>Available</td></tr><tr><th scope=\"row\">Full desktop PDF, CSV, XLSX, JSON, graph and archive</th><td>Pending original exports</td></tr><tr><th scope=\"row\">Post-fix SEO and before/after comparison</th><td>Pending verification</td></tr><tr><th scope=\"row\">Search ranking and traffic impact</th><td>Not measured</td></tr></tbody></table><h2>Reproduce this workflow</h2><ol><li>Save a baseline desktop crawl with authorized scope and robots policy.</li><li>Export the page inventory, audit, workbook and link graph.</li><li>Review evidence and make approved fixes.</li><li>Repeat with matching settings; use Compare Audits and Historical Graph Diff.</li><li>Publish the verified change report when the original and follow-up exports are available.</li></ol><p><a href=\"/docs/#api\">API comparison instructions</a> · <a href=\"/compare/\">Compare crawler products</a> · <a href=\"/faq/\">FAQ</a></p><div class=\"row\"><a class=\"button\" href=\"/download/\">Download free desktop app ↓</a><a href=\"/get-started/\">Installation guide →</a></div>"
 FAQ_TITLE = "Call-a-Crawl FAQ"
 FAQ_DESC = "Answers about desktop downloads, free crawl limits, API and MCP support, comparisons, exports, JavaScript rendering and privacy."
-FAQ_BODY = "<div class=\"row\"><a class=\"button\" href=\"/download/\">Download free desktop app ↓</a><a href=\"/get-started/\">Installation guide →</a></div><details><summary>Is it free?</summary><p>Desktop v0.9.2 is free for personal and commercial use. Redistribution of the author&#x27;s code requires permission; third-party licenses apply.</p></details><details><summary>What are the limits?</summary><p>Desktop: up to 10,000 pages per run, no daily online quota. Online: one SEO page or up to 25 crawl pages, five shared live starts per UTC day.</p></details><details><summary>Which operating systems are supported?</summary><p>Windows x64, Linux x64/ARM64 and macOS Intel/Apple silicon. The Standard ZIP requires Node.js 22.13 or later.</p></details><details><summary>Can I compare crawls?</summary><p>Yes. Compare saved crawl results, SEO findings and historical link graphs.</p></details><details><summary>Does it have an API?</summary><p>Yes. The desktop REST API runs locally on port 3001. CLI, schedules and webhooks are included.</p></details><details><summary>Is there an MCP server?</summary><p>No native MCP server ships in v0.9.2. A separate MCP adapter could call the REST API; it is not included or tested.</p></details><details><summary>Where is data stored?</summary><p>Local SQLite by default. You can export data or configure external database synchronization.</p></details><details><summary>Can it render JavaScript?</summary><p>Yes, with optional Playwright Chromium, installed separately. Chromium is also needed for PDF generation.</p></details><details><summary>Can I publish the API on the internet?</summary><p>Do not directly expose the unauthenticated server. Use localhost or authenticated private access with isolation.</p></details><details><summary>Do security flags prove vulnerabilities?</summary><p>No. Missing headers and other passive findings require contextual validation.</p></details><details><summary>Will the audit improve my Google rankings?</summary><p>It identifies technical issues, but rankings, traffic and SEO improvements are not guaranteed.</p></details><p><a href=\"/docs/#api\">API guide</a> · <a href=\"/features/\">Features</a> · <a href=\"/case-study/\">Case study</a></p>"
-FAQ = [["Is it free?","Desktop v0.9.2 is free for personal and commercial use. Redistribution of the author's code requires permission; third-party licenses apply."],["What are the limits?","Desktop: up to 10,000 pages per run, no daily online quota. Online: one SEO page or up to 25 crawl pages, five shared live starts per UTC day."],["Which operating systems are supported?","Windows x64, Linux x64/ARM64 and macOS Intel/Apple silicon. The Standard ZIP requires Node.js 22.13 or later."],["Can I compare crawls?","Yes. Compare saved crawl results, SEO findings and historical link graphs."],["Does it have an API?","Yes. The desktop REST API runs locally on port 3001. CLI, schedules and webhooks are included."],["Is there an MCP server?","No native MCP server ships in v0.9.2. A separate MCP adapter could call the REST API; it is not included or tested."],["Where is data stored?","Local SQLite by default. You can export data or configure external database synchronization."],["Can it render JavaScript?","Yes, with optional Playwright Chromium, installed separately. Chromium is also needed for PDF generation."],["Can I publish the API on the internet?","Do not directly expose the unauthenticated server. Use localhost or authenticated private access with isolation."],["Do security flags prove vulnerabilities?","No. Missing headers and other passive findings require contextual validation."],["Will the audit improve my Google rankings?","It identifies technical issues, but rankings, traffic and SEO improvements are not guaranteed."]]
+from html import escape
+
+FAQ_GROUPS = [('Getting started',
+  [['Is it free?',
+    "Desktop v0.9.2 is free for personal and commercial use. Redistribution of the author's code requires "
+    'permission; third-party licenses apply.'],
+   ['Which operating systems are supported?',
+    'Windows x64, Linux x64/ARM64 and macOS Intel/Apple silicon. The Standard ZIP requires Node.js 22.13 or '
+    'later.'],
+   ('Which ZIP should I download?',
+    'Choose Standalone for your operating system and processor if you want Node.js included. Choose Standard '
+    'if you manage Node.js 22.13 or later yourself. In the extracted Standard folder, run npm ci --omit=dev '
+    'before starting.'),
+   ('How do I check my download?',
+    'Compare the SHA-256 hash of the ZIP with the entry for that exact filename in SHA256SUMS.txt from the '
+    'same release. If they differ, stop and download it again from the release page.'),
+   ('Why does localhost refuse the connection?',
+    'Keep the launcher open and check its startup message for the dashboard address. Try '
+    'http://127.0.0.1:3001 on the same computer. If you see EADDRINUSE, close the other crawler instance or '
+    'choose a different port.'),
+   ('Can I try the beta without changing my stable installation?',
+    'Yes. Extract it into a separate folder, stop the stable app and use a fresh test database. Check the '
+    'version in the startup banner before testing MCP.')]),
+ ('Crawling and SEO',
+  [['What are the limits?',
+    'Desktop: up to 10,000 pages per run, no daily online quota. Online: one SEO page or up to 25 crawl '
+    'pages, five shared live starts per UTC day.'],
+   ['Can it render JavaScript?',
+    'Yes, with optional Playwright Chromium, installed separately. Chromium is also needed for PDF '
+    'generation.'],
+   ('Why did the crawl stop before reaching my page limit?',
+    'The limit is a ceiling. Check for blocked paths in robots.txt, links outside the selected host or '
+    'depth, and pages reachable only through JavaScript. Start with a page that links to the section you '
+    'want to inspect.'),
+   ('Why do the online and desktop reports differ?',
+    'The online crawler does not execute JavaScript or follow redirects. Compare the same final URL, page '
+    'limit and rendering settings before investigating differences.'),
+   ('How can I recheck a fix?',
+    'Run a second crawl with the same starting URL, depth, scope and rendering settings. Compare the '
+    'affected URLs and confirm that both runs reached them before marking a finding resolved.'),
+   ['Can I compare crawls?', 'Yes. Compare saved crawl results, SEO findings and historical link graphs.'],
+   ['Do security flags prove vulnerabilities?',
+    'No. Missing headers and other passive findings require contextual validation.'],
+   ['Will the audit improve my Google rankings?',
+    'It identifies technical issues, but rankings, traffic and SEO improvements are not guaranteed.']]),
+ ('Data and upgrades',
+  [['Where is data stored?',
+    'Local SQLite by default. You can export data or configure external database synchronization.'],
+   ('How do I back up my crawl history before upgrading?',
+    'Stop the app and copy the entire data directory to a separate location. Include any custom database '
+    'stored elsewhere. Keep the previous installation until you can open a saved crawl in the new version.'),
+   ('What if my saved crawls disappear after an update?',
+    'Stop the app and check which SQLite file it opened. A different working directory can create a new '
+    'empty database. Check the --db path or WEBCRAWLER_DB before restoring anything.'),
+   ('How can I roll back an upgrade?',
+    'Close the new version and preserve its data separately. Launch the previous version with a copy of the '
+    'backup made before the upgrade. Verify a known crawl before resuming schedules.'),
+   ('Can I move one crawl to another computer?',
+    'Export a .wcrawl bundle and import it on the other machine. Check the page count and a few known URLs. '
+    'Treat the bundle as private because it can contain page content.')]),
+ ('API and AI assistants',
+  [['Does it have an API?',
+    'Yes. The desktop REST API runs locally on port 3001. CLI, schedules and webhooks are included.'],
+   ['Can I publish the API on the internet?',
+    'Do not directly expose the unauthenticated server. Use localhost or authenticated private access with '
+    'isolation.'],
+   ['Is there an MCP server?',
+    'Yes. The v0.9.3-beta.1 release has six read-only tools and five optional tools for live crawls and '
+    'transfers. Stable v0.9.2 supports REST and the CLI.'],
+   ('How do I use Call-a-Crawl as an agent skill?',
+    'Open SKILL.md in the GitHub repository under .github/skills/call-a-crawl. In a compatible client, ask '
+    'it to summarize a saved audit. The skill supplies instructions. A local installation or a connected '
+    'beta MCP server supplies the data.'),
+   ('Why does my MCP client show only six tools?',
+    'The default tools read existing results. Live jobs need --allow-origin for an authorized HTTPS seed. '
+    'Downloads also need --download-dir. Uploads require --allow-db-upload and the desktop upload setting. '
+    'Restart the client after changing the configuration.'),
+   ('Does my crawl data stay local when I use an AI assistant?',
+    'The MCP server runs locally, but your client may send tool results to its model provider. Review the '
+    'client settings and remove private URLs, query strings and page content before sharing.')]),
+ ('File transfers in the beta',
+  [('Why can I see an asset but cannot download it?',
+    'The inventory records links. The beta fetches each file again and accepts direct public HTTPS files '
+    'over IPv4 on port 443 up to 25 MiB. Redirects, HTML and files requiring login are unsupported.'),
+   ('What does a database upload store?',
+    'The default cac_asset_files table stores the bytes, full URL, filename, identifiers, size, timestamp '
+    'and SHA-256 digest. Check URLs for sensitive parameters before uploading.'),
+   ('Why does the database connection test pass but the upload fail?',
+    'A network connection alone does not verify table permissions or file size limits. Check the upload '
+    'setting, TLS, create and insert permissions, and any packet limit. MySQL also needs update permission.'),
+   ('What should I do if only one destination succeeds?',
+    'Check the local folder and the database row separately. Retry only the missing destination to avoid '
+    'extra downloads. The beta will not overwrite an existing local file.')])]
+
+FAQ = [pair for _, pairs in FAQ_GROUPS for pair in pairs]
+FAQ_BODY = '<div class="row"><a class="button" href="/download/">Download free desktop app ↓</a><a href="/get-started/">Installation guide →</a></div>'
+for title, pairs in FAQ_GROUPS:
+    FAQ_BODY += f'<h3>{escape(title)}</h3>' + ''.join(
+        f'<details><summary>{escape(q)}</summary><p>{escape(a)}</p></details>'
+        for q, a in pairs
+    )
+FAQ_BODY += '<p><a href="/docs/#api">API guide</a> · <a href="https://github.com/whoisnavneet/call-a-crawl/blob/main/.github/skills/call-a-crawl/SKILL.md">Agent skill (SKILL.md)</a> · <a href="/features/">Features</a> · <a href="/case-study/">Case study</a></p>'
