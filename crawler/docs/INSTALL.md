@@ -2,6 +2,10 @@
 
 Created by [Navneet Kumar](https://whoisnavneet.com/)
 
+## First launch
+
+Open the local dashboard and choose Personal or Team. Set the instance name, RAM budget and optional database connection. Team adds a private HTTPS hostname, an administrator and separate accounts with private scan histories. [Set up a team or run multiple instances](TEAM.md).
+
 ## Standalone ZIP
 Extract fully. Start with start.cmd on Windows or sh start.sh on Linux and macOS. Open http://127.0.0.1:3001. For optional rendering and PDF use the bundled bin/node (bin\node.exe on Windows) instead of node in the Chromium installation command below.
 

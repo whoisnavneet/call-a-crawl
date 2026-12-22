@@ -61,3 +61,10 @@ export async function uploadAsset(config, crawlId, row, file, open = connect) {
         await db.close();
     }
 }
+
+// Check credentials and database access without creating tables or transferring data.
+export async function verifyDestination(config) {
+    const db = await connect(destination({ ...config, fileUploads: true }));
+    try { await db.run('SELECT 1', []); }
+    finally { await db.close(); }
+}

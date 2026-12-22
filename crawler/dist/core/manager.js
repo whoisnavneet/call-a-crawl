@@ -25,7 +25,12 @@ export class CrawlManager {
         store.markInterrupted();
     }
     /** Validate, persist and start a crawl. Seed URLs (same origin only) join the queue at depth 0. */
+    checkBudget() {
+        if (process.memoryUsage().rss >= LIMITS.memoryBudgetMb * 1024 * 1024)
+            throw new Error('RAM budget reached. Wait for running jobs to finish or increase the budget.');
+    }
     async start(input, seedUrls = []) {
+        this.checkBudget();
         const startUrl = normalizeUrl(String(input.startUrl ?? '').trim());
         if (!startUrl)
             throw new Error('A valid http or https start URL is required');
@@ -138,6 +143,7 @@ export class CrawlManager {
         this.store.deleteCrawl(id);
     }
     async resume(id) {
+        this.checkBudget();
         const crawl = this.store.getCrawl(id);
         if (!crawl)
             throw new Error('Crawl not found');

@@ -2,7 +2,7 @@ Call-a-Crawl by Webline Cloud · Created by Navneet Kumar (https://whoisnavneet.
 
 # Private server deployment
 
-This engine is single-workspace and unauthenticated. Never publish it as a public SaaS API. Host the public marketing website separately. Use SSH forwarding or an authenticated private tunnel; isolate crawler VM from sensitive LAN services. Host allowlists are not authentication or SSRF protection.
+For a shared server follow the [team setup guide](TEAM.md). Complete first-run setup over loopback before connecting a private HTTPS proxy. Personal mode is local and unauthenticated. Keep the scanner isolated from sensitive LAN services.
 
 ## Ubuntu VM / Proxmox
 Create an Ubuntu 24.04 x64 VM, update OS, enable SSH with keys, install unzip and curl. Copy portable ZIP and deploy:
@@ -23,7 +23,7 @@ Run copy commands from the release root containing deploy/. Optional Chromium: `
 
 ## Remote access
 Safest first test from your workstation: `ssh -N -L 3001:127.0.0.1:3001 user@VM_IP` then open http://localhost:3001. No inbound application port required.
-For Cloudflare Tunnel, first protect a private hostname such as workspace.webline.cloud with Cloudflare Access (explicit allowed users, no bypass). Run cloudflared on the VM and publish HTTP origin 127.0.0.1:3001. Set ALLOWED_HOSTS=workspace.webline.cloud in /etc/default/call-a-crawl; restart service. Preserve original Host header so origin checks work. Validate unauthenticated requests are denied and authenticated requests can read and write. Do not expose port 3001 to LAN or internet. Public marketing hostname crawl.webline.cloud is separate. Restrict VM outbound access to private networks and metadata services before sharing even with trusted users.
+For team access configure a dedicated private HTTPS hostname in Manage team. Preserve the original Host and send X-Forwarded-Proto https. Follow the [proxy and verification steps](TEAM.md#give-the-team-a-private-url). Never expose port 3001 directly.
 
 ## Windows server
 Use dedicated non-admin account with write access to data and read/execute access to application. Task Scheduler: create task at startup, run whether user is logged on or not, program C:\Call-a-Crawl\bin\node.exe, arguments `dist\cli.js serve --host 127.0.0.1 --port 3001`, Start in `C:\Call-a-Crawl`. Enable restart on failure and disable automatic time limit. Install optional Chromium under same account. Use private tunnel with Access or SSH forwarding. No public firewall rule.
