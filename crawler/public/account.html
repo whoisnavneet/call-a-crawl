@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workspace access · Call-a-Crawl</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f0f4f9;color:#14273f;font:15px/1.5 system-ui,sans-serif}
+dialog main{margin:0;padding:0;width:100%;border:none;box-shadow:none}main,dialog{width:min(580px,94vw);margin:5vh auto;background:white;border:1px solid #d5dfeb;border-radius:18px;padding:clamp(18px,4vw,34px);box-shadow:0 16px 60px #15305115;color:inherit}
+dialog::backdrop{background:#20314d33}
+strong,a{color:#145cc2}strong{letter-spacing:.08em;font-size:12px}
+h1{font-size:26px;line-height:1.2;margin:12px 0 8px}h2{font-size:18px;margin:0 0 10px}
+p,small{color:#50637b;margin:5px 0 14px}small{display:block;font-weight:400}
+form+form,section{border-top:1px solid #dee6ef;padding-top:20px;margin-top:22px}
+label{display:block;font-weight:600;margin:12px 0 0}
+input,select,button{font:inherit;border:1px solid #bdcbdb;border-radius:8px;padding:10px;width:100%;background:white;color:inherit;margin:4px 0}
+button{background:#1259bb;color:white;border:none;font-weight:600;cursor:pointer;margin-top:14px}
+button:disabled{opacity:.55;cursor:wait}
+button.secondary{background:#e8effa;color:#174980;width:auto;padding:8px 16px;margin:0}
+.row{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.row>label{flex:1;min-width:160px}
+[hidden]{display:none!important}
+[role=alert]{position:sticky;bottom:0;background:#fff0ea;color:#9a3014;padding:10px;border-radius:8px}
+[role=alert]:empty{display:none}
+details{margin:15px 0}summary{cursor:pointer;font-weight:600}
+</style>
+</head>
+<body>
+<dialog id="wizard"></dialog>
+<main id="panel">
+<div class="row"><strong>CALL-A-CRAWL</strong><button hidden class="secondary" id="logout">Sign out</button></div>
+<h1 id="title">Opening workspace…</h1><p id="intro"></p>
+<form hidden id="setup">
+<label>How will you use Call-a-Crawl?
+<select name="mode"><option value="personal">Personal · just me</option><option value="team">Team · private server</option></select></label>
+<p id="scope"></p>
+<div id="instance">
+<div class="row"><label>Instance name<input name="label" maxlength="64" required></label>
+<label>RAM budget (MiB)<input name="budget" type="number" min="512" max="16384" required></label></div>
+<small>Shared by all scans in this process. New scans are refused at the budget. Running jobs can exceed it.</small>
+<label id="host">HTTPS hostname (optional)<input name="hostname" placeholder="crawl.example.org">
+<small>Leave blank for local testing. For network access, configure a private HTTPS proxy that preserves Host and sets X-Forwarded-Proto to https. <a href="#guide">Setup help</a></small></label>
+</div>
+<div id="admin">
+<h2>First administrator</h2>
+<label>Username<input name="name" autocomplete="username" pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,39}" required></label>
+<label>Password<input type="password" name="password" autocomplete="new-password" minlength="15" maxlength="256" required></label>
+<small>Use at least 15 characters. Save this password in your password manager.</small>
+<label>Confirm password<input type="password" name="confirm" autocomplete="new-password" required></label>
+</div>
+<details><summary>External database (optional)</summary>
+<p>SQLite keeps the scan history. Link PostgreSQL, MySQL or MariaDB for this workspace only. The app checks access with SELECT 1 over TLS. File uploads stay off until enabled in Settings.</p>
+<label>Connection URI<input name="uri" type="password" placeholder="postgresql://user:password@host/database" autocomplete="off"></label>
+<small>Saved in the local SQLite file. Protect the data folder and backups.</small></details>
+<button id="finish">Save and continue</button>
+</form>
+<form id="login" hidden>
+<label>Username<input name="name" required autocomplete="username"></label>
+<label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+<button>Sign in</button></form>
+<div id="account" hidden>
+<a id="back" href="/">Open my workspace →</a>
+<section id="members" hidden>
+<p id="saved" role="status"></p>
+<h2>Team accounts</h2>
+<p>Each person has a private scan history. Share temporary passwords privately. Members must choose a new password before opening the dashboard.</p>
+<form id="manage">
+<label>Action<select name="action"><option value="create">Create member</option><option value="reset">Reset password</option><option value="disable">Disable access</option><option value="enable">Enable access</option><option value="settings">Edit server settings</option></select></label>
+<label>New username<input name="name" required autocomplete="off"></label>
+<label>Member<select name="id" required></select></label>
+<label>Temporary password · 15+ characters<input name="password" required minlength="15" maxlength="256" type="password" autocomplete="new-password"></label>
+<div id="settings"></div>
+<label>Your administrator password<input name="current" type="password" autocomplete="current-password" required></label>
+<button>Apply change</button>
+</form></section>
+<section><h2>Change my password</h2>
+<form id="change"><label>Current password<input name="current" type="password" required autocomplete="current-password"></label>
+<label>New password · 15+ characters<input name="password" type="password" minlength="15" maxlength="256" autocomplete="new-password" required></label>
+<label>Confirm new password<input name="confirm" type="password" required autocomplete="new-password"></label>
+<button>Change password and sign out</button></form></section>
+</div>
+<details id="guide" hidden><summary>How to run a team server</summary>
+<p>Complete setup on the server or via an SSH tunnel. Choose a dedicated private DNS name, terminate HTTPS on this machine and proxy to the loopback address shown in the terminal. Keep the raw port private.</p>
+<p>Sign in as administrator, open Manage team and create one member per person. For independent instances, start each with a different --port and --db in separate folders. See docs/TEAM.md in the installation.</p></details>
+<p role="alert" id="error"></p>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const show = (el, visible) => {
+    el.hidden = !visible;
+    for (const field of el.querySelectorAll('input,select')) field.disabled = !visible;
+};
+async function request(path, data) {
+    const res = await fetch('/account/' + path, data ? {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+    } : {});
+    const result = await res.json();
+    if (!res.ok) throw Error(result.error);
+    return result;
+}
+function submit(id, path, after) {
+    byId(id).onsubmit = async event => {
+        event.preventDefault();
+        const form = event.target;
+        const data = Object.fromEntries(new FormData(form));
+        const button = form.querySelector('button');
+        byId('error').textContent = '';
+        button.disabled = true;
+        try {
+            if ('confirm' in data && data.confirm !== data.password) throw Error('Passwords do not match.');
+            delete data.confirm;
+            if (id === 'change') data.action = 'password';
+            await request(path, data);
+            form.reset();
+            after(data);
+        } catch (error) { byId('error').textContent = error.message; }
+        finally { button.disabled = false; }
+    };
+}
+async function render() {
+    const state = await request('state');
+    const title = byId('title'), intro = byId('intro');
+    const form = byId('setup'), manage = byId('manage');
+    const fields = form.elements;
+    fields.label.value = state.label;
+    fields.budget.value = state.budget;
+    fields.hostname.value = state.hostname;
+    if (state.mode === 'setup') {
+        const dialog = byId('wizard');
+        dialog.append(byId('panel'));
+        dialog.showModal();
+        dialog.oncancel = event => event.preventDefault();
+        title.textContent = 'Set up your workspace';
+        form.hidden = false;
+        fields.mode.onchange = () => {
+            const team = fields.mode.value === 'team';
+            show(byId('host'), team);
+            show(byId('admin'), team);
+            byId('guide').hidden = !team;
+            byId('scope').textContent = team ? 'Create a new server with isolated accounts. Existing personal scans stay separate.' : 'Use a local dashboard without a password. Only choose this on a private computer.';
+        };
+        fields.mode.onchange();
+        byId('host').querySelector('a').onclick = () => byId('guide').open = true;
+    } else if (state.mode === 'personal') location.replace('/');
+    else if (!state.name) {
+        title.textContent = 'Sign in to ' + state.label;
+        intro.textContent = 'Use the account your team administrator created.';
+        byId('login').hidden = false;
+    } else {
+        title.textContent = state.name + ' · ' + state.label;
+        intro.textContent = state.temporary ? 'Choose your own password before opening the workspace.' : 'Your scans and saved reports belong to this account.';
+        byId('account').hidden = byId('logout').hidden = false;
+        byId('back').hidden = state.temporary;
+        if (state.admin) {
+            byId('members').hidden = byId('guide').hidden = false;
+            byId('saved').textContent = sessionStorage.getItem('team-saved') || '';
+            sessionStorage.removeItem('team-saved');
+            byId('settings').append(byId('instance'));
+            for (const u of state.users.filter(u => !u.admin))
+                manage.elements.id.add(new Option(u.name + (u.disabled ? ' · disabled' : u.temporary ? ' · pending' : ' · active'), u.id));
+            const action = manage.elements.action;
+            action.onchange = () => {
+                const kind = action.value;
+                show(manage.elements.name.parentElement, kind === 'create');
+                show(manage.elements.id.parentElement, ['disable','enable','reset'].includes(kind));
+                show(manage.elements.password.parentElement, ['create','reset'].includes(kind));
+                show(byId('settings'), kind === 'settings');
+            };
+            action.onchange();
+        }
+    }
+}
+const home = () => location.replace('/');
+submit('setup', 'setup', home);
+submit('login', 'login', home);
+submit('change', 'manage', home);
+submit('manage', 'manage', data => {
+    if (data.action === 'settings' && location.protocol === 'https:' && location.hostname !== data.hostname) {
+        byId('error').textContent = 'Settings saved. Open the new hostname or sign in locally.';
+     } else {
+        sessionStorage.setItem('team-saved', 'Change saved. Select an account action to view members.');
+        location.reload();
+    }
+});
+byId('logout').onclick = async () => { await request('logout', {}); home(); };
+render().catch(error => byId('error').textContent = error.message);
+</script>
+</body></html>

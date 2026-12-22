@@ -494,6 +494,12 @@ main>* { min-width:0; }
 @media(max-width:1100px){ .product-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:760px){ body{padding-left:0;} header{position:static;width:auto;padding:12px; border-right:0;border-bottom:1px solid var(--line);gap:10px;} header .brand{gap:8px;} .nav-caption{display:none;} .tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));} .sidebar-footer{flex-direction:row;align-items:center;flex-wrap:wrap;padding-top:8px;gap:8px;} .product-topbar{position:static;height:52px;padding:0 14px;} main{padding:16px 12px 40px;} .page-intro{align-items:flex-start;flex-direction:column;} .page-intro h2{font-size:25px;} .metric{padding:12px;} .metric strong{font-size:24px;} .hero-box{padding:16px;} }
 </style>
+<style>
+.team.member #tab-admin,.team #admintab-storage,.team #adminpane-storage,
+.team #adminpane-network>section,.team #adminpane-memory button,.team #adminpane-memory select,
+.team #admin-ram-custom-input {display:none!important}
+.team.owner #adminpane-network:before {content:"Change the server name, HTTPS hostname and RAM budget in Manage team.";display:block;padding:18px 0}
+</style>
 </head>
 <body>
 <header>
@@ -511,6 +517,7 @@ main>* { min-width:0; }
       <button class="tab-btn" id="tab-admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/></svg><span>Settings</span></button>
     </div>
   </div>
+  <!-- team account -->
   <div class="sidebar-footer">
     <div class="connection"><span class="status-dot" id="product-status-dot"></span><span id="product-status">Connecting…</span></div>
     <button class="btn-sm" id="btn-theme-toggle" data-tooltip="Switch theme (Deep Slate Dark / Soft Alabaster Light)" style="border-radius:20px;padding:3px 10px;font-size:12px;cursor:pointer">
@@ -1377,7 +1384,7 @@ main>* { min-width:0; }
         <span class="tag tag-green" id="stat-host-status">Active</span>
       </div>
       <p style="font-size:12px;color:var(--mute);margin:0 0 10px">
-        Configure permitted incoming host headers and interfaces (e.g. 127.0.0.1, 0.0.0.0 for LAN, or reverse proxies).
+        Personal mode accepts local connections only. To create isolated team accounts, restart with --setup and select Team. See docs/TEAM.md.
       </p>
       <div style="display:grid;gap:10px">
         <div class="field-row">
@@ -1385,13 +1392,13 @@ main>* { min-width:0; }
           <span><code id="stat-listen-host">127.0.0.1</code> : <code id="stat-listen-port">3001</code></span>
         </div>
         <label data-tooltip="System node name / identity for this crawler instance (defaults to machine hostname)">
-          Server Node Name (Machine Hostname)
+          Instance name
           <div class="row" style="gap:8px;margin-top:4px">
             <input type="text" id="admin-node-name" placeholder="Host machine name..." style="flex:1">
             <button class="primary btn-sm" id="btn-save-node-name" data-tooltip="Save crawler node name">💾 Save Node Name</button>
           </div>
         </label>
-        <label data-tooltip="Choose which hosts or networks are allowed to access this crawler dashboard and API">
+        <div hidden><label data-tooltip="Choose which hosts or networks are allowed to access this crawler dashboard and API">
           Allowed Hosts Policy
           <select id="admin-host-mode" style="width:100%;margin-top:4px">
             <option value="localhost">Localhost Only (127.0.0.1, localhost) — Secure Local Default</option>
@@ -1408,7 +1415,7 @@ main>* { min-width:0; }
           <button class="primary" id="btn-save-network" data-tooltip="Apply host restriction rules immediately without server restart">
             💾 Save Network Settings
           </button>
-          <span id="admin-network-status" style="font-size:12px;color:var(--ok)"></span>
+          <span id="admin-network-status" style="font-size:12px;color:var(--ok)"></span></div>
         </div>
       </div>
     </section>
@@ -1770,6 +1777,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':
 
 async function api(path, opts) {
   const r = await fetch('/api' + path, opts);
+  if (r.status === 401 && document.body.classList.contains('team')) location.replace('/account');
   const j = r.headers.get('content-type')?.includes('json') ? await r.json() : null;
   if (!r.ok) throw new Error(j?.error || r.statusText);
   return j;

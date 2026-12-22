@@ -77,6 +77,17 @@ export function buildServer(manager, port = 3001, options = {}) {
             catch { return reply.code(403).send({ error: 'Cross-origin request denied' }); }
         }
         if (req.headers['sec-fetch-site'] === 'cross-site' && req.url.startsWith('/api/')) return reply.code(403).send({ error: 'Cross-site API request denied' });
+        // Team requests have passed exact host and session checks in the gateway.
+        if (options.team) {
+            const route = req.routeOptions.url || '';
+            const own = ['/api/admin/system', '/api/admin/crawls/:id', '/api/admin/clear-history'];
+            const settings = ['/api/admin/db/config','/api/admin/db/test','/api/admin/db/sync',
+                '/api/admin/db/export-sql','/api/admin/webhooks','/api/admin/webhooks/test'];
+            if (route.startsWith('/api/admin/') && !own.includes(route) &&
+                !(options.admin && settings.includes(route)))
+                return reply.code(403).send({ error: 'Unavailable in this team workspace.' });
+            return;
+        }
         if (!isAllowedHost(hostHeader)) {
             return reply.code(403).send({
                 error: `Forbidden host: "${hostHeader}". Host restriction is set to "${allowedHostsMode}". Update host permissions in Admin Console or set ALLOW_ALL_HOSTS=1.`,
@@ -89,7 +100,15 @@ export function buildServer(manager, port = 3001, options = {}) {
     app.addContentTypeParser('text/plain', { parseAs: 'string' }, (_req, body, done) => {
         done(null, body);
     });
-    app.get('/', async (_req, reply) => reply.type('text/html; charset=utf-8').send(readFileSync(INDEX_PATH)));
+    app.get('/', async (_req, reply) => {
+        let html = readFileSync(INDEX_PATH, 'utf8');
+        if (options.team) {
+            html = html.replace('<body>', '<body class="team ' + (options.admin ? 'owner' : 'member') + '">')
+                .replace('<!-- team account -->', '<a class="btn" href="/account">' +
+                    (options.admin ? 'Manage team' : 'My account') + ' · Sign out</a>');
+        }
+        return reply.type('text/html; charset=utf-8').send(html);
+    });
     app.get('/api/health', async () => ({ ok: true, version: '0.9.3-beta.2', product: 'Call-a-Crawl by Webline Cloud', author: 'Created by Navneet Kumar (https://whoisnavneet.com)' }));
     // --- Call-a-Crawl Instant Scrape & Domain Map Endpoints ---
     app.post('/api/scrape', async (req, reply) => {

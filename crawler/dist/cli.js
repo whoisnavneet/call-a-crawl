@@ -5,13 +5,13 @@ import { parseArgs } from 'node:util';
 import { exportCrawl, importBundle, parseUrlList } from './core/exporters.js';
 import { CrawlManager } from './core/manager.js';
 import { Store } from './core/store.js';
-import { buildServer } from './server.js';
+import { serveInstance } from './instance.js';
 console.error('Call-a-Crawl by Webline Cloud v0.9.3-beta.2\nCreated by Navneet Kumar (https://whoisnavneet.com)');
 const HELP = `Local website crawler and SEO auditor
 
 Usage:
   call-a-crawl mcp    [--db <existing-file>] [--allow-origin https://example.org]
-  call-a-crawl serve  [--port 3001] [--db <file>]
+  call-a-crawl serve  [--port 3001] [--db <file>] [--setup]
   call-a-crawl crawl  <url> [--max-pages 500] [--max-depth 5] [--concurrency 3] [--delay 0]
                             [--no-robots] [--user-agent <ua>] [--urls <file>] [--out <file>] [--db <file>]
   call-a-crawl list   [--db <file>]
@@ -81,6 +81,7 @@ async function main() {
         args: rest,
         allowPositionals: true,
         options: {
+            setup: { type: 'boolean' },
             host: { type: 'string' },
             port: { type: 'string' },
             db: { type: 'string' },
@@ -98,27 +99,25 @@ async function main() {
             out: { type: 'string' },
         },
     });
-    const store = new Store(values.db ?? process.env.WEBCRAWLER_DB ?? './data/webcrawler.db');
+    const db = values.db ?? process.env.WEBCRAWLER_DB ?? './data/webcrawler.db';
+    if (cmd === 'serve') {
+        const host = values.host ?? process.env.HOST ?? '127.0.0.1';
+        if (!['localhost', '127.0.0.1'].includes(host) || values['allow-all-hosts'])
+            die('Use loopback and a private HTTPS reverse proxy for network access. See docs/TEAM.md.');
+        const instance = await serveInstance({ db, port: Number(values.port ?? process.env.PORT ?? 3001), setup: values.setup });
+        console.log('Dashboard: http://127.0.0.1:' + instance.port);
+        const shutdown = async () => {
+            await instance.close();
+            process.exit(0);
+        };
+        process.once('SIGINT', shutdown);
+        process.once('SIGTERM', shutdown);
+        return;
+    }
+    const store = new Store(db);
     const manager = new CrawlManager(store);
     const num = (s) => (s === undefined ? undefined : Number(s));
     switch (cmd) {
-        case 'serve': {
-            const port = Number(values.port ?? process.env.PORT ?? 3001);
-            const host = values.host ?? process.env.HOST ?? '127.0.0.1';
-            const allowAll = Boolean(values['allow-all-hosts']);
-            const app = buildServer(manager, port, { allowAllHosts: allowAll, listenHost: host });
-            await app.listen({ host, port });
-            console.log(`Dashboard: http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port} (Bound to ${host})`);
-            const shutdown = async () => {
-                await manager.stopAll();
-                await app.close();
-                store.close();
-                process.exit(0);
-            };
-            process.on('SIGINT', () => void shutdown());
-            process.on('SIGTERM', () => void shutdown());
-            return;
-        }
         case 'crawl': {
             const url = positionals[0];
             if (!url)
