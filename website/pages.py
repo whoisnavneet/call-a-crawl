@@ -8,6 +8,7 @@ from site_content import FEATURE_SECTION, CASE_TITLE, CASE_DESC, CASE_BODY, FAQ_
 from guide import note, screens, previews
 from sections import site_map, feature_list, features, compare, installation, troubleshooting, catalog, feature_catalog
 from pathlib import Path
+from xml.etree import ElementTree as ET
 from html import escape
 import json
 root=Path('public')
@@ -15,13 +16,16 @@ url='https://crawl.webline.cloud'
 repo='https://github.com/whoisnavneet/call-a-crawl'
 release=repo+'/releases/tag/v0.9.2'
 editions=['Windows-x64-Standalone','Linux-x64-Standalone','Linux-arm64-Standalone','macOS-x64-Standalone','macOS-arm64-Standalone','Standard']
-links=[]
+links={}
 product='Call-a-Crawl by Webline Cloud'
 creator={'@type':'Person','name':'Navneet Kumar','url':'https://whoisnavneet.com/'}
 publisher={'@type':'Organization','name':'Webline Cloud','url':'https://webline.cloud/'}
 def page(slug,title,desc,content,script='',hero=False):
     path='/'+slug+'/' if slug else '/'
-    links.append(path)
+    if slug != '404':
+        if path in links:
+            raise ValueError(f'Duplicate page {path}')
+        links[path] = title
     is_tool=slug.startswith('tools/')
     label=title+' | '+product if slug else product+' — '+title
     if slug in ('crawler','tools','features','download'):
@@ -92,7 +96,7 @@ def page(slug,title,desc,content,script='',hero=False):
 <script src="/config.js?v=106" defer></script><script src="/common.js?v=106" defer></script>{js}</head>
 <body><header><a class="brand" href="/"><b aria-hidden="true">◈</b><span>Call-a-Crawl</span><small>by Webline Cloud</small></a><nav>{nav}</nav><button id="theme" aria-label="Toggle light or dark mode">Theme</button></header>
 <main><article class="{'hero' if hero else 'content'}{(' '+layout) if layout else ''}">{content}</article></main>
-<footer><a class="footer-brand" href="https://webline.cloud/">Call-a-Crawl <small>by Webline Cloud</small></a><a href="/about/">About</a><a href="/compare/">Compare crawlers</a><a href="/get-started/">Get started</a><a href="/troubleshooting/">Troubleshooting</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/changelog/">Changelog</a><a href="/status/">Status</a><a href="mailto:info@webline.cloud">Contact</a></footer></body></html>'''
+<footer><a class="footer-brand" href="https://webline.cloud/">Call-a-Crawl <small>by Webline Cloud</small></a><a href="/about/">About</a><a href="/compare/">Compare crawlers</a><a href="/get-started/">Get started</a><a href="/troubleshooting/">Troubleshooting</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/changelog/">Changelog</a><a href="/status/">Status</a><a href="/sitemap/">Sitemap</a><a href="mailto:info@webline.cloud">Contact</a></footer></body></html>'''
     if slug == 'docs':
         markup = markup.replace('</head>', '<link rel="stylesheet" href="/upgrade.css"><link rel="stylesheet" href="/docs.css"><script src="/docs.js" defer></script></head>')
     if slug == 'upgrade':
@@ -100,7 +104,6 @@ def page(slug,title,desc,content,script='',hero=False):
     dest=root/slug/'index.html'
     if slug=='404':
         dest=root/'404.html'
-        links.pop()
         markup=markup.replace(f'<link rel="canonical" href="{url+path}">','<meta name="robots" content="noindex">')
     dest.parent.mkdir(exist_ok=True,parents=True)
     dest.write_text(markup)
@@ -141,6 +144,40 @@ page('about','About Call-a-Crawl','Call-a-Crawl helps site owners, developers an
 page('changelog','Changelog','Release history and changes to the online service.','<h2>0.9.2</h2><p>Updated branding across the desktop dashboard, terminal and reports. Updated the bundled Linux service path.</p><h2>0.9.1</h2><p>Removed saved login sessions, grouped advanced extraction settings, combined crawl logs and added native Excel workbooks.</p><a href="'+release+'">Release notes and files</a>')
 page('status','Service status','Check online scan availability and the remaining shared quota.','<div class="panel" id="status" role="status">Checking…</div><p>The shared daily limit resets at 00:00 UTC. <a href="/tools/">Browser tools</a> work independently of scan availability.</p>')
 page('404','Page not found','This address does not point to a Call-a-Crawl page.','<section class="not-found panel"><div class="error-number" aria-hidden="true">404</div><h2>This link has reached a dead end.</h2><p>The page may have moved or the address may be incorrect. Continue exploring Call-a-Crawl.</p><div class="row"><a class="button" href="/">Back to homepage</a><a href="/download/">Download desktop app ↓</a></div><div class="resource-links"><a href="/crawler/">Website crawler</a><a href="/features/">Features</a><a href="/docs/">Documentation</a><a href="/faq/">FAQ</a></div></section>')
-(root/'sitemap.xml').write_text('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join('<url><loc>'+url+p+'</loc></url>' for p in links)+'</urlset>')
 
+# Use the same registry for the directory and the XML sitemap.
+groups = {
+    'Crawl and audit': ['/', '/crawler/', '/features/', '/compare/', '/case-study/'],
+    'Install and use': ['/download/', '/get-started/', '/docs/', '/upgrade/', '/troubleshooting/', '/faq/'],
+    'SEO tools': [path for path in links if path.startswith('/tools/')],
+    'Project and policies': ['/about/', '/changelog/', '/status/', '/privacy/', '/terms/'],
+}
+listed = [path for group in groups.values() for path in group]
+if len(set(listed)) != len(listed):
+    raise ValueError('Duplicate link in the site directory')
+other = [path for path in links if path not in listed]
+if other:
+    groups['More pages'] = other
+
+labels = {'/': 'Home · Free SEO checker', '/crawler/': 'Website crawler',
+          '/get-started/': 'Installation guide', '/docs/': 'Documentation',
+          '/case-study/': 'IsItFree crawl case study', '/tools/': 'All SEO tools',
+          '/compare/': 'Compare crawlers', '/download/': 'Download Call-a-Crawl'}
+directory = '<div class="grid" id="site-directory">'
+for heading, paths in groups.items():
+    items = ''.join(f'<li><a href="{escape(path)}">{escape(labels.get(path, links[path]))}</a></li>'
+                    for path in paths)
+    directory += f'<section class="panel"><h2>{escape(heading)}</h2><ul>{items}</ul></section>'
+directory += '</div><p><a href="/sitemap.xml">View the XML sitemap</a></p>'
+page('sitemap','Sitemap','Find the online crawler, desktop downloads, setup guides, SEO tools and project information.',directory)
 publish_beta(root)
+
+urlset = ET.Element('urlset', xmlns='http://www.sitemaps.org/schemas/sitemap/0.9')
+for path in links:
+    canonical = url + path
+    html = (root / path.strip('/') / 'index.html').read_text()
+    if f'<link rel="canonical" href="{canonical}">' not in html or '<meta name="robots" content="noindex' in html:
+        raise ValueError(f'Check indexing and canonical URL for {path}')
+    ET.SubElement(ET.SubElement(urlset, 'url'), 'loc').text = canonical
+ET.indent(urlset)
+(root/'sitemap.xml').write_text(ET.tostring(urlset, encoding='utf-8', xml_declaration=True).decode() + '\n')
