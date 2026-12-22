@@ -18,8 +18,22 @@ try{
  for(const width of [360,1366]){
   const page=await browser.newPage({viewport:{width,height:850}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  for(const path of ['/','/crawler/','/tools/','/tools/meta-tag-checker/','/tools/robots-txt-checker/','/tools/xml-sitemap-checker/','/tools/http-header-checker/','/tools/redirect-checker/','/docs/','/upgrade/','/get-started/','/about/','/privacy/','/terms/','/status/','/download/','/changelog/','/404.html','/compare/','/features/','/troubleshooting/','/case-study/','/faq/']){
+  for(const path of ['/','/crawler/','/tools/','/tools/meta-tag-checker/','/tools/robots-txt-checker/','/tools/xml-sitemap-checker/','/tools/http-header-checker/','/tools/redirect-checker/','/docs/','/upgrade/','/get-started/','/about/','/privacy/','/terms/','/status/','/download/','/changelog/','/404.html','/compare/','/features/','/troubleshooting/','/case-study/','/faq/','/sitemap/']){
    await page.goto(base+path);
+   assert.equal(await page.locator('footer a[href="/sitemap/"]').count(),1);
+   if(path==='/sitemap/'){
+    const urls=await page.locator('#site-directory a').evaluateAll(items=>items.map(a=>a.pathname));
+    const xml=readFileSync('public/sitemap.xml','utf8');
+    const locations=await page.evaluate(source=>{
+      const doc=new DOMParser().parseFromString(source,'application/xml');
+      if(doc.querySelector('parsererror')) throw Error('Invalid sitemap XML');
+      return [...doc.querySelectorAll('loc')].map(el=>el.textContent);
+    },xml);
+    assert.equal(new Set(urls).size,urls.length);
+    assert.ok(urls.includes('/docs/') && urls.includes('/download/'));
+    assert.deepEqual(locations.sort(),[...urls,path].map(p=>'https://crawl.webline.cloud'+p).sort());
+    assert.match(readFileSync('public/robots.txt','utf8'),/^Sitemap: https:\/\/crawl\.webline\.cloud\/sitemap\.xml$/m);
+   }
    if(path==='/upgrade/'){
     assert.equal(await page.locator('.route li').count(),4);
     assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.migration a[href^="#"]')].every(a=>document.getElementById(a.hash.slice(1)))));
