@@ -19,7 +19,7 @@ jobs:
         working-directory: crawler
       - run: node snapshots.mjs
         working-directory: website
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: saved-reports
