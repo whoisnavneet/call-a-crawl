@@ -1,0 +1,27 @@
+name: Bug report
+description: Report a reproducible problem with the desktop app or website.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "For vulnerabilities use the [security policy](https://github.com/whoisnavneet/call-a-crawl/security/policy). Remove private URLs, customer data and credentials."
+  - type: input
+    id: environment
+    attributes:
+      label: Version, platform and package
+      placeholder: v0.9.2, Windows x64, Standalone
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce with test data
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results
+      description: Include sanitized errors and the affected command or page.
+    validations:
+      required: true
