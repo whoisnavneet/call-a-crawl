@@ -1,5 +1,7 @@
 # Upgrade Call-a-Crawl without overwriting your workspace
 
+**Team installations** require a stopped, complete data directory backup. Follow [team backup and recovery](docs/TEAM.md#back-up-and-recover). The single-file helper below handles personal workspaces only.
+
 Use the helper from the **new ZIP** before launching it. The original v0.9.2 and v0.9.3-beta.1 ZIPs do not include this helper. You can use either as the source for a compatible newer package. Stay on the stable channel unless you intend to test a beta.
 
 ## Before starting

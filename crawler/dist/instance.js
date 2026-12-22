@@ -46,6 +46,7 @@ export async function serveInstance({ db, port = 3001, setup = false }) {
     const accounts = new Accounts(folder);
     const workspaces = new Map();
     let config = accounts.settings();
+    if (config && setup) accounts.close();
     check(!config || !setup, 'Team setup is complete. Use the administrator account to make changes.');
     let mode = config ? 'team' : (!setup && existsSync(path) ? 'personal' : 'setup');
     const location = id => id === 'personal' ? path : join(folder, id, 'workspace.db');
@@ -207,14 +208,21 @@ export async function serveInstance({ db, port = 3001, setup = false }) {
         if (!workspace) return refuse(503, 'Workspace unavailable.');
         return workspace.app.routing(req, res);
     });
-    await new Promise((ok, fail) => server.once('error', fail).listen(port, '127.0.0.1', ok));
+    try {
+        await new Promise((ok, fail) => server.once('error', fail).listen(port, '127.0.0.1', ok));
+    } catch (err) {
+        await control.close();
+        for (const id of workspaces.keys()) await closeWorkspace(id);
+        accounts.close();
+        throw err;
+    }
     return {
         port: server.address().port,
         async close() {
             await new Promise(done => server.close(done));
             await control.close();
             for (const id of workspaces.keys()) await closeWorkspace(id);
-            accounts.db.close();
+            accounts.close();
         }
     };
 }

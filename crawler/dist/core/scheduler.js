@@ -68,11 +68,12 @@ export class CrawlSchedulerRunner {
         this.timer = setInterval(() => this.tick(), intervalMs);
         if (typeof this.timer.unref === 'function')
             this.timer.unref();
-        const initTimer = setTimeout(() => this.tick(), 2000);
-        if (typeof initTimer.unref === 'function')
-            initTimer.unref();
+        this.initTimer = setTimeout(() => this.tick(), 2000);
+        if (typeof this.initTimer.unref === 'function')
+            this.initTimer.unref();
     }
     stop() {
+        clearTimeout(this.initTimer);
         if (this.timer) {
             clearInterval(this.timer);
             this.timer = null;

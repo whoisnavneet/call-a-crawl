@@ -28,6 +28,13 @@ export class Accounts {
     working = 0;
     constructor(folder) {
         mkdirSync(folder, { recursive: true, mode: 0o700 });
+        // Hold a process-scoped SQLite lock. A crash releases it without a stale PID file.
+        this.lock = new DatabaseSync(join(folder, 'server.lock.db'));
+        try { this.lock.exec('BEGIN EXCLUSIVE'); }
+        catch {
+            this.lock.close();
+            throw new Error('Instance is already running or locked. Choose a separate --db directory and --port.');
+        }
         this.db = new DatabaseSync(join(folder, 'accounts.db'));
         this.db.exec(`
           CREATE TABLE IF NOT EXISTS instance(id INTEGER PRIMARY KEY CHECK(id=1), hostname TEXT, label TEXT, budget INTEGER);
@@ -35,6 +42,10 @@ export class Accounts {
             admin INTEGER NOT NULL, disabled INTEGER DEFAULT 0, temporary INTEGER NOT NULL,
             salt BLOB NOT NULL, digest BLOB NOT NULL, revision INTEGER DEFAULT 0);
         `);
+    }
+    close() {
+        this.db.close();
+        this.lock.close();
     }
     settings() { return this.db.prepare('SELECT * FROM instance').get(); }
     list() { return this.db.prepare('SELECT id,name,admin,disabled,temporary FROM users ORDER BY name').all(); }
@@ -60,7 +71,7 @@ export class Accounts {
         const now = Date.now();
         for (const [key, item] of this.failures) if (item.until <= now) this.failures.delete(key);
         const bucket = this.failures.get(name) || { count: 0, until: now + 300000 };
-        check(this.working < 2 && bucket.count < 6 && this.failures.size < 500,
+        check(this.working < 2 && bucket.count < 6,
             'Too many attempts. Try again later.', 429);
         check(typeof password === 'string' && password.length <= 256, 'Invalid credentials.', 401);
         this.working++;
@@ -70,6 +81,7 @@ export class Accounts {
             if (!user || user.disabled || !timingSafeEqual(digest, user.digest) ||
                 this.user(user.id)?.revision !== user.revision) {
                 bucket.count++;
+                if (this.failures.size >= 500) this.failures.delete(this.failures.keys().next().value);
                 this.failures.set(name, bucket);
                 check(false, 'Invalid credentials.', 401);
             }

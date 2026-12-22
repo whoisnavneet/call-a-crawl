@@ -1,3 +1,4 @@
+import { request } from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -26,11 +27,21 @@ async function start(t) {
         result.cookie = r.headers.get('set-cookie')?.split(';')[0];
         return result;
     }
-    return { send, restart:async () => { await server.close(); server=await serveInstance({db,port:0}); } };
+    const proxy = (proto, host = 'crawl.example.org') => new Promise((ok,fail) => {
+        const req = request({host:'127.0.0.1', port:server.port, path:'/account/login',method:'POST',
+            headers:{host,origin:'https://' + host,'x-forwarded-proto':proto,'content-type':'application/json'}},r=>{
+            r.resume();
+            ok({status:r.statusCode,cookie:r.headers['set-cookie']?.[0]});
+        });
+        req.on('error',fail);
+        req.end(JSON.stringify(owner));
+    });
+    return { send, proxy, db, restart:async () => { await server.close(); server=await serveInstance({db,port:0}); } };
 }
 const config = {mode:'team',label:'My team',budget:1536,hostname:'crawl.example.org',...owner};
 test('local setup, individual accounts, private results, revocation and restart',async t=>{
-    const {send,restart}=await start(t);
+    const {send,restart,proxy,db}=await start(t);
+    await assert.rejects(serveInstance({db,port:0}),/already running or locked/);
     assert.equal((await send('/account/state')).mode,'setup');
     await send('/api/crawls',undefined,'',409);
     await send('/account/setup',config,'',403,{origin:'https://elsewhere.example'});
@@ -38,6 +49,11 @@ test('local setup, individual accounts, private results, revocation and restart'
     await send('/account/setup',{...config,password:'short'},'',400);
     await send('/account/setup',{...config,uri:'file:///tmp/no'},'',400);
     await send('/account/setup',config);
+    assert.equal((await proxy('http')).status,403);
+    assert.equal((await proxy('https','other.example.org')).status,403);
+    const remote = await proxy('https');
+    assert.equal(remote.status,200);
+    assert.match(remote.cookie,/^__Host-cac=.*HttpOnly; SameSite=Strict; Secure/);
     await send('/account/setup',config,'',409);
     await send('/api/crawls',undefined,'',401);
     await send('/account/login',{...owner,password:'wrong'},'',401);

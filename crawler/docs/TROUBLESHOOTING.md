@@ -8,10 +8,11 @@ Call-a-Crawl by Webline Cloud · Created by Navneet Kumar (https://whoisnavneet.
 | Exec format error | x64 binary on incompatible architecture; install supported system Node and npm ci. |
 | EADDRINUSE | Windows: netstat -ano \| findstr :3001; Linux: ss -ltnp; use another port or stop conflicting service. |
 | SQLite cannot open | Check parent directory exists and service account can write; verify WEBCRAWLER_DB. |
+| Login required or password reset | Open /account, sign in and change any temporary password. Contact your administrator for a reset. |
 | SQLite busy | Stop other instances using same database; do not delete WAL files. |
 | Browser executable missing | Install Playwright Chromium as runtime user; see INSTALL. |
 | Browser missing libraries | Install Playwright OS dependencies. |
-| 403 Forbidden host | Add exact hostname to ALLOWED_HOSTS and restart; do not enable allow-all. |
+| 403 Forbidden host | Check the private HTTPS hostname in Manage team and the proxy headers. See [team setup](TEAM.md). |
 | 403 Cross-origin | Preserve original Host header and use same-origin UI/API. |
 | Tunnel 502 | Check local health endpoint and connector on same host. |
 | Crawl fails | Check DNS, TLS, target robots policy, target response and outbound firewall. Do not disable TLS verification. |

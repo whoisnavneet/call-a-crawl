@@ -4,6 +4,7 @@ Upgrade testing candidate • 21 December 2026
 
 Stable v0.9.2 remains available. Extract this beta into a new folder and test with a separate database. Keep your original database and configuration backed up.
 
+- Choose Personal or Team on first launch. Team adds account management and separate scan histories. Network use requires a private HTTPS proxy. See docs/TEAM.md.
 - Upgrade from an older folder with upgrade.cmd or upgrade.sh. Follow UPGRADE.md before launching. The old workspace stays intact and migrated schedules start paused.
 - Connect a local MCP client over stdio. Six read-only tools inspect saved crawls, pages, links, findings and assets. Optional tools start and stop session crawls, save a file, upload it to a database or do both.
 - In Assets, select Download, Upload to database or Download + upload. Files are fetched again from direct public HTTPS sources, up to 25 MiB each.
