@@ -121,6 +121,7 @@ try{
     await page.waitForSelector('.issues details[open]');
     assert.match(await page.innerText('.issues details[open]'),/EADDRINUSE/);
     await page.fill('#doc-query','Windows standalone');
+    assert.equal(await page.locator('#doc-results a').first().getAttribute('href'),'#install-windows');
     await page.locator('#doc-results a').first().click();
     await page.waitForSelector('[data-system="Windows"]:visible');
     assert.equal(await page.locator('#faq details').count(),11);

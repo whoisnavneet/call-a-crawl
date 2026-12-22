@@ -30,7 +30,7 @@
       for (let n=heading.nextElementSibling; n && !n.matches('h2,h3,section,details,.issues,.gallery'); n=n.nextElementSibling)
         text+=' '+n.textContent;
     }
-    index.push({key, title:platform && !title.includes(platform) ? platform+' · '+title : title,
+    index.push({key, heading:title.toLowerCase(), title:platform && !title.includes(platform) ? platform+' · '+title : title,
       words:(title+' '+(platform || '')+' '+text).toLowerCase()});
   }
   function search() {
@@ -38,6 +38,10 @@
     results.replaceChildren();
     menu.hidden = !!terms.length;
     const found = terms.length ? index.filter(item=>terms.every(term=>item.words.includes(term))) : [];
+    const phrase = terms.join(' ');
+    const score = ({heading}) => heading === phrase ? 3 : heading.includes(phrase) ? 2 :
+      terms.every(term=>heading.includes(term)) ? 1 : 0;
+    found.sort((a,b)=>score(b)-score(a));
     get('doc-count').textContent = terms.length ? (found.length ? found.length+' results' : 'No matches. Try a shorter phrase.') : '';
     for (const item of found) {
       const link = document.createElement('a');
