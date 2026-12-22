@@ -1,10 +1,11 @@
+from manual import handbook
 from search_tools import directory, render_tools
 from upgrade import upgrade, upgrade_link
 from beta import publish_beta
 from comparison import comparison
 from home import homepage
-from site_content import FEATURE_SECTION, API_GUIDE, DOC_LINKS, CASE_TITLE, CASE_DESC, CASE_BODY, FAQ_TITLE, FAQ_DESC, FAQ_BODY, FAQ
-from guide import guide, note, screens, previews
+from site_content import FEATURE_SECTION, CASE_TITLE, CASE_DESC, CASE_BODY, FAQ_TITLE, FAQ_DESC, FAQ_BODY, FAQ
+from guide import note, screens, previews
 from sections import site_map, feature_list, features, compare, installation, troubleshooting, catalog, feature_catalog
 from pathlib import Path
 from html import escape
@@ -65,7 +66,7 @@ def page(slug,title,desc,content,script='',hero=False):
     if script=='app':
         js=js.replace('?v=106','?v=107')
     intro=f'<h1>{escape(title)}</h1><p class="lead">{escape(desc)}</p>'
-    if slug in ("download", "docs", "get-started", "troubleshooting"):
+    if slug in ("download", "get-started", "troubleshooting"):
         content = upgrade_link + content
     if slug in ('','download'):
         js+='<link rel="stylesheet" href="/home.css?v=3"><script src="/home.js?v=3" defer></script>'
@@ -92,6 +93,8 @@ def page(slug,title,desc,content,script='',hero=False):
 <body><header><a class="brand" href="/"><b aria-hidden="true">◈</b><span>Call-a-Crawl</span><small>by Webline Cloud</small></a><nav>{nav}</nav><button id="theme" aria-label="Toggle light or dark mode">Theme</button></header>
 <main><article class="{'hero' if hero else 'content'}{(' '+layout) if layout else ''}">{content}</article></main>
 <footer><a class="footer-brand" href="https://webline.cloud/">Call-a-Crawl <small>by Webline Cloud</small></a><a href="/about/">About</a><a href="/compare/">Compare crawlers</a><a href="/get-started/">Get started</a><a href="/troubleshooting/">Troubleshooting</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/changelog/">Changelog</a><a href="/status/">Status</a><a href="mailto:info@webline.cloud">Contact</a></footer></body></html>'''
+    if slug == 'docs':
+        markup = markup.replace('</head>', '<link rel="stylesheet" href="/upgrade.css"><link rel="stylesheet" href="/docs.css"><script src="/docs.js" defer></script></head>')
     if slug == 'upgrade':
         markup = markup.replace('</head>', '<link rel="stylesheet" href="/upgrade.css"></head>')
     dest=root/slug/'index.html'
@@ -128,7 +131,7 @@ online_guide='''<p>Choose <a href="/">Analyze SEO</a> to check one page or <a hr
 <p>Start with <b>SEO findings</b> for one page or <b>What to fix first</b> for a crawl. The <a href="/download/">desktop app</a> includes fix recommendations in its technical audit. Open Issues to see every finding, then Page details to inspect the underlying markup data. In a crawl, Pages also shows skipped URLs and reasons.</p>
 <details><summary>How scores work</summary><p>Each applicable check has equal weight. Ratings range from Poor (below 50) to Needs work (50–74), Good (75–89) and Excellent (90–100). A crawl averages scored pages and excludes skipped URLs. Duplicate titles and descriptions appear in Issues without changing the score. Scores describe the supplied markup and do not predict rankings. Copy the report or print it to PDF before closing the tab.</p></details>
 <details><summary>Online scan limits and saved examples</summary><p>Check <a href="/status/">service status</a> first. Saved reports for isitfree.webline.cloud, webline.cloud, whoisnavneet.com and example.com cost zero starts. Select a saved report, or enter one of these exact hosts. Other verified live starts count once, including blocked attempts. The shared limit resets at midnight UTC. Keep this tab open. Scans stop at 25 pages, depth three or midnight UTC. Each page requires a fresh robots check. Rules are interpreted conservatively. Redirects, query strings, encoded paths and non-HTTPS addresses are refused. Requests time out after 10 seconds and HTML is limited to 1 MiB per page.</p></details>'''+note
-page('docs','SEO audit and website crawler guide','Learn how to read your online SEO report, run a desktop crawl, investigate broken links and export findings with step-by-step screenshots.',DOC_LINKS+guide(online_guide)+API_GUIDE+directory())
+page('docs','Call-a-Crawl documentation','Install the desktop crawler, run an SEO audit, troubleshoot errors and use the REST API, CLI and beta MCP server.',handbook(release,online_guide))
 page('upgrade','Upgrade Call-a-Crawl','Move your desktop crawl history to a newer build while keeping the original database ready for rollback.',upgrade)
 page('case-study',CASE_TITLE,CASE_DESC,CASE_BODY)
 page('faq',FAQ_TITLE,FAQ_DESC,FAQ_BODY)

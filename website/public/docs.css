@@ -1,0 +1,39 @@
+#handbook{grid-template-columns:236px minmax(0,1fr);gap:clamp(22px,4vw,60px);margin-top:28px}
+#handbook aside{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;columns:1;padding:4px 14px 16px 0;border:0;scrollbar-width:thin}
+#handbook aside label,#handbook summary{font-weight:650}
+#handbook aside input{padding:8px 10px;font-size:14px;margin:6px 0}
+#handbook aside a{margin:2px 0;padding:5px 9px;display:block;font-size:14px;line-height:1.35;color:var(--muted);border-left:2px solid var(--line)}
+#handbook aside a:hover,#handbook aside a[aria-current]{color:var(--accent);border-color:var(--accent);background:var(--card);text-decoration:none}
+#handbook aside strong{display:block;margin:18px 0 6px;font-size:14px}
+#doc-menu{border:0;padding:0;margin:0}
+#doc-menu summary{display:none}
+#doc-count{display:block;margin:6px 0}
+#chapters{min-width:0;max-width:880px}
+#chapters [id]{scroll-margin-top:20px}
+#chapters>section{padding-bottom:32px;margin-bottom:36px}
+#chapters section section{border:none;margin:0;padding:0}
+#chapters section h2:not(:first-child){margin-top:24px}
+#chapters .eyebrow+h2{margin-top:8px!important}
+#chapters .issues summary{cursor:pointer}
+#chapters pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#chapters .command button{flex-shrink:0}
+#chapters .command pre{margin:0}
+#chapters .tabs{gap:8px}
+#chapters .tabs button{padding:8px 12px}
+#chapters .migration .route{padding:0;grid-template-columns:repeat(2,minmax(0,1fr))}
+#chapters .migration .route li{margin:0}
+#chapters .migration .route li:nth-child(2):after{content:none}
+#chapters .migration .route li:after{font-size:18px}
+@media(max-width:960px){
+ #handbook{grid-template-columns:minmax(0,1fr)}
+ #handbook aside{position:static;max-height:none;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:8px}
+ #doc-menu summary{display:list-item;cursor:pointer}
+ #doc-results{max-height:45vh;overflow:auto}
+ #chapters .migration .route{grid-template-columns:1fr}
+ #chapters .migration .route li:not(:last-child):after{content:"↓";top:auto;bottom:-14px;right:50%;transform:translate(50%,50%)}
+}
+@media print{
+ #handbook{display:block}
+ #handbook aside{display:none}
+ #chapters [data-system][hidden]{display:block!important}
+}

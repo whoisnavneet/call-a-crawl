@@ -108,7 +108,26 @@ try{
     assert.ok(await page.locator('.error-number').isVisible());
     assert.equal(await page.getAttribute('meta[name=robots]','content'),'noindex');
    }
-   if(path==='/docs/') assert.ok(await page.locator('#api').innerText().then(t=>t.includes('targetId')&&t.includes('MCP')));
+   if(path==='/docs/'){
+    assert.ok(await page.locator('#api').innerText().then(t=>t.includes('targetId')&&t.includes('MCP')));
+    assert.ok(await page.evaluate(()=>[...document.querySelectorAll('a[href^="#"]')].every(a=>document.getElementById(a.hash.slice(1)))));
+    for(const os of ['Windows','Linux','macOS']){
+     await page.locator('#systems').getByText(os,{exact:true}).click();
+     assert.ok(await page.isVisible('section[data-system="'+os+'"] .command button'));
+    }
+    await page.fill('#filter','Chromium');
+    await page.fill('#doc-query','EADDRINUSE');
+    await page.locator('#doc-results a').first().click();
+    await page.waitForSelector('.issues details[open]');
+    assert.match(await page.innerText('.issues details[open]'),/EADDRINUSE/);
+    await page.fill('#doc-query','Windows standalone');
+    assert.equal(await page.locator('#doc-results a').first().getAttribute('href'),'#install-windows');
+    await page.locator('#doc-results a').first().click();
+    await page.waitForSelector('[data-system="Windows"]:visible');
+    assert.equal(await page.locator('#faq details').count(),11);
+    assert.equal(await page.locator('#upgrade .route li').count(),4);
+    assert.equal(await page.locator('#beta-mcp').count(),1);
+   }
    if(path==='/features/') assert.ok(await page.locator('#comparison-automation').isVisible());
    if(path==='/case-study/') assert.ok(await page.locator('a[href="/reports/isitfree.webline.cloud.json"]').isVisible());
    if(path==='/faq/') assert.equal(await page.locator('article details').count(),11);

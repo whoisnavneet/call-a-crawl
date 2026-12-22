@@ -52,10 +52,8 @@ def guide(online):
       ('settings','Manage local data and resources','''<p>Under <b>Settings → SQLite Storage</b>, make a snapshot before changing data. Export the database for a separate backup. The table browser and read-only SQL console let you inspect stored records.</p>
 <p>To copy data to PostgreSQL or MySQL, open <b>External DB</b>, test the connection and check the destination before syncing. Leave the server on localhost for personal use. If memory is tight, reduce the crawl size and review <b>RAM &amp; Memory</b>.</p>''',['backup','connector','hosts','memory'])
     ]
-    menu=''.join(f'<a href="#{key}">{label}</a>' for key,label,_,_ in chapters)
     body=''
     for i,(key,label,copy,images) in enumerate(chapters,1):
         gallery=''.join(shot(name) for name in images)
         body+=f'<section id="{key}"><small class="eyebrow">Step {i:02}</small><h2>{label}</h2>{copy}<div class="gallery {key}">{gallery}</div></section>'
-    return f'''<div class="manual"><aside><strong>On this page</strong>{menu}<a href="/troubleshooting/">Troubleshooting ↗</a></aside><div>{body}
-    <div class="row"><a class="button" href="/download/">Download the desktop app</a><a href="/features/">Explore all features</a></div></div></div>'''
+    return body
