@@ -41,10 +41,11 @@ export async function* archive(batch, origins, fetchFile = downloadAsset) {
 
     const files = [];
     let full = false;
-    for (const { id } of batch.ids) {
+    for (const item of batch.ids) {
+        const { id } = item;
         let file;
         if (!full) {
-            const row = assetRow(batch.db, batch.crawlId, id);
+            const row = batch.screenshot ? item : assetRow(batch.db, batch.crawlId, id);
             if (row) {
                 try { file = await fetchFile(row, origins); }
                 catch { /* Never include signed URLs or network errors in the report. */ }
@@ -53,12 +54,12 @@ export async function* archive(batch, origins, fetchFile = downloadAsset) {
         }
         if (!file || full) {
             batch.skipped++;
-            files.push({ id, skipped: full ? 'Archive size limit' : 'Unavailable or blocked by download policy' });
+            files.push({ id, ...(batch.screenshot ? { page: batch.downloaded + batch.skipped } : {}), skipped: full ? 'Archive size limit' : 'Unavailable or blocked by download policy' });
             continue;
         }
         yield* add(file.name, file.body);
         batch.downloaded++;
-        files.push({ id, name: file.name, bytes: file.body.length });
+        files.push({ id, ...(batch.screenshot ? { page: batch.downloaded + batch.skipped } : {}), name: file.name, bytes: file.body.length });
     }
     const { downloaded, skipped } = batch;
     yield* add('manifest.json', Buffer.from(JSON.stringify({ downloaded, skipped, files }, null, 2)));

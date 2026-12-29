@@ -224,6 +224,14 @@
   pre.log { margin: 0; max-height: 220px; overflow: auto; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; background: var(--bg); padding: 12px; border-radius: 8px; border: 1px solid var(--line); }
   .warn { color: var(--warn); } .err { color: var(--bad); }
   .att { font: 12px ui-monospace, Consolas, monospace; color: var(--mute); }
+  .tools-p0 summary {cursor:pointer;font-weight:600}
+  .tools-p0 .row {margin:12px 0;align-items:end}
+  .tools-p0 input[type=number] {width:100px}
+  .report-output {max-height:420px;overflow:auto;overflow-wrap:anywhere}
+  .report-output td {max-width:420px;white-space:normal}
+  .report-output pre {white-space:pre-wrap}
+  .report-output ins {background:#166534;color:white}
+  .report-output del {background:#9f1239;color:white}
   .extract-options { margin-top:16px; padding:12px 0 0; border-top:1px solid var(--line) }
   body.team .local-basic {display:none!important}
   .extract-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:10px; margin:12px 0 }
@@ -934,6 +942,34 @@ main>* { min-width:0; }
 
   <!-- Workspace Subpane 1: Results Explorer Table -->
   <div id="wspane-results">
+    <section class="card tools-p0">
+      <details id="page-tools">
+        <summary>Advanced search &amp; bulk screenshots</summary>
+        <div class="row">
+          <label style="flex:2">Search<input id="find-pattern" maxlength="256" placeholder="Text or regular expression"></label>
+          <label>Field<select id="find-field"><option value="all">All fields</option><option>url</option><option>title</option><option>description</option><option>h1</option><option>markdown</option><option>canonical</option><option>customFields</option></select></label>
+          <label>Status<input id="find-status" placeholder="404 or 4xx" style="width:100px"></label>
+          <label>Max depth<input id="find-depth" type="number" min="0" max="50" value="50"></label>
+          <label>Min words<input id="find-words" type="number" min="0" value="0"></label>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="find-regex"> RE2 regex</label>
+          <label><input type="checkbox" id="find-case"> Match case</label>
+          <label><input type="checkbox" id="find-exclude"> Exclude matches</label>
+          <button id="find-run" class="primary">Search crawl</button>
+        </div>
+        <div id="find-results" class="report-output" aria-live="polite"></div>
+        <hr>
+        <div class="row">
+          <label>First successful page<input type="number" id="shots-first" min="1" value="1"></label>
+          <label>Page count<input type="number" id="shots-limit" min="1" max="50" value="25"></label>
+          <label>Capture<select id="shots-mode"><option value="viewport">Viewport</option><option value="full">Full page</option></select></label>
+          <button id="shots-run" class="btn-sm">Download screenshots (ZIP)</button>
+        </div>
+        <p class="subtle" id="shots-status">Revisits public pages in crawl order, independently of search filters. Requires Chromium.</p>
+      </details>
+    </section>
+
     <section class="card">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px">
         <div class="row" style="align-items:center;gap:10px">
@@ -1158,12 +1194,18 @@ main>* { min-width:0; }
       </div>
     </section>
 
+    <section class="card">
+      <div class="card-title"><strong>History for this start URL</strong><button class="btn-sm" id="show-history">Show trends</button></div>
+      <div id="history-data" class="report-output"></div>
+      <div id="change-data" class="report-output" aria-live="polite"></div>
+    </section>
     <!-- Cross-Crawl Comparison Section -->
     <section class="card" style="margin-top:16px">
       <div class="card-title">
         <span>Cross-Crawl Audit Comparison (Regression Tracking)</span>
         <div class="row" style="gap:8px">
           <select id="compare-target-crawl" style="min-width:240px"></select>
+          <button class="btn-sm" id="show-changes">Compare pages</button>
           <button class="btn-sm" id="btn-run-compare">Compare Audits</button>
         </div>
       </div>
@@ -1364,10 +1406,24 @@ main>* { min-width:0; }
         <label style="flex:1">Network paths (one per line)<textarea id="extract-network" placeholder="/catalog.json"></textarea></label>
       </div>
       <div class="row" style="margin-top:8px">
-        <label>Screenshot<select id="shot-mode"><option value="viewport">Viewport</option><option value="full">Full page</option><option value="element">CSS element</option></select></label>
+        <label>Screenshot<select id="shot-mode"><option value="viewport">Viewport</option><option value="full">Full page</option><option value="element">CSS element</option><option value="clip">Clip rectangle</option></select></label>
         <label>Element selector<input id="shot-target" placeholder="main"></label>
         <label>Image format<select id="shot-type"><option value="png">PNG</option><option value="jpeg">JPEG</option></select></label>
       </div>
+      <div class="row" style="margin-top:10px">
+        <label>Markdown source<select id="md-preference"><option value="html-conversion">Convert HTML</option><option value="auto">Direct, then HTML</option><option value="markdown-direct">Direct only</option></select></label>
+        <label>Phone region<input id="phone-region" maxlength="2" placeholder="IN, US, GB" style="width:110px"></label>
+        <label><input type="checkbox" id="image-enrich"> Fetch image metadata</label>
+        <label><input type="checkbox" id="image-dedupe"> Group visual duplicates</label>
+        <label>Local preview link (minutes)<input type="number" id="shot-ttl" min="1" max="1440" placeholder="Optional"></label>
+      </div>
+      <div id="clip-values" class="row" style="display:none">
+        <label>X<input type="number" id="clip-x" min="0" value="0"></label>
+        <label>Y<input type="number" id="clip-y" min="0" value="0"></label>
+        <label>Width<input type="number" id="clip-width" min="1" value="640"></label>
+        <label>Height<input type="number" id="clip-height" min="1" value="400"></label>
+      </div>
+      <label style="margin-top:10px">Custom JSON schema (optional)<textarea id="output-schema" placeholder='{"type":"object","properties":{"headline":{"type":"string","selector":"h1"}}}'></textarea></label>
       <p class="subtle">CSS, XPath and network inputs enable their respective outputs. Screenshots, mobile checks, XPath and network capture require Chromium. Only capture sites you have permission to inspect.</p>
     </details>
     <div id="scrape-msg" style="margin-top:8px"></div>
@@ -2125,7 +2181,7 @@ function renderCrawlSpaces(crawls) {
 }
 
 window.switchActiveCrawl = async function(id) {
-  $('segment-output').replaceChildren();
+  for (const id of ['segment-output','history-data','change-data','find-results']) $(id).replaceChildren();
   current = id;
   const sel = $('crawls');
   if (sel && sel.value !== id) sel.value = id;
@@ -2881,13 +2937,23 @@ for (const [key, caption] of Object.entries(formatLabels)) {
 function selectedFormats() {
   const formats = [...$('extract-fields').querySelectorAll('input:checked')].map(({value}) => {
     if (value === 'links') return {type:value,includeText:true};
-    if (value === 'images') return {type:value,detailed:true};
+    if (value === 'markdown') return {type:value,sourcePreference:$('md-preference').value==='auto'?
+      ['markdown-direct','html-conversion']:[$('md-preference').value]};
+    if (value === 'phoneNumbers') return {type:value,defaultCountry:$('phone-region').value.trim().toUpperCase()||undefined};
+    if (value === 'images') return {type:value,detailed:true,
+      enrich:$('image-enrich').checked?['dimensions','file','classification']:undefined,
+      dedupe:$('image-dedupe').checked?'visual':undefined};
     if (value === 'screenshot') return {type:value,format:$('shot-type').value,
+      clip:$('shot-mode').value==='clip'?Object.fromEntries(['x','y','width','height'].map(k=>[k,Number($('clip-'+k).value)])):undefined,
       fullPage:$('shot-mode').value === 'full',
       selector:$('shot-mode').value === 'element' ? $('shot-target').value.trim() : undefined};
     return value;
   });
   const lines = id => $(id).value.split('\n').map(v => v.trim()).filter(Boolean);
+  if ($('output-schema').value.trim()) {
+    const idx=formats.indexOf('json');
+    formats[idx<0?formats.length:idx]={type:'json',schema:JSON.parse($('output-schema').value)};
+  }
   const rules = $('extract-rules').value.trim();
   if (rules) formats.push({type:'parse',rules:JSON.parse(rules)});
   if (lines('extract-paths').length) formats.push({type:'xpath',expressions:lines('extract-paths')});
@@ -2948,6 +3014,7 @@ $('btn-run-scrape')?.addEventListener('click', async () => {
     const payload = {
       url,
       formats: selectedFormats(),
+      captureMinutes:Number($('shot-ttl').value)||undefined,
       onlyMainContent: $('scrape-main-content').checked,
       forceBrowser: $('scrape-force-browser').checked,
       waitForSelector: $('scrape-selector').value.trim() || undefined,
@@ -3405,6 +3472,111 @@ $('input-audit-search')?.addEventListener('input', (e) => {
   auditSearchQuery = e.target.value;
   renderAuditFindings();
 });
+
+function actionButton(label,run) {
+  const button = document.createElement('button');
+  button.className = 'btn-sm'; button.textContent = label; button.onclick = run;
+  return button;
+}
+function reportTable(root, headings, rows) {
+  const table = document.createElement('table');
+  const head = table.createTHead().insertRow();
+  for (const title of headings) head.insertCell().textContent = title;
+  const body = table.createTBody();
+  for (const row of rows) {
+    const tr = body.insertRow();
+    for (const value of row) {
+      const cell = tr.insertCell();
+      if (value instanceof Node) cell.append(value);
+      else cell.textContent = String(value ?? '—');
+    }
+  }
+  root.append(table);
+}
+async function showReport(name, params, root, render) {
+  if (!current) { root.textContent='Select a crawl first.'; return; }
+  const id=current;
+  root.textContent='Loading…';
+  try {
+    const data=await api('/crawls/'+encodeURIComponent(id)+'/'+name,{
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(params)
+    });
+    if (id !== current) return;
+    root.replaceChildren();
+    render(data);
+  } catch(e) { root.textContent=e.message; }
+}
+function pagination(root,offset,total,run) {
+  if (offset>0) root.append(actionButton('Previous',()=>run(offset-20)));
+  root.append(' '+(total ? offset+1 : 0)+'–'+Math.min(total,offset+20)+' of '+total+' ');
+  if (offset+20<total) root.append(actionButton('Next',()=>run(offset+20)));
+}
+$('find-run').onclick = () => {
+  const root=$('find-results');
+  const filters={field:$('find-field').value,pattern:$('find-pattern').value,regex:$('find-regex').checked,
+    caseSensitive:$('find-case').checked,exclude:$('find-exclude').checked,status:$('find-status').value.trim()||undefined,
+    minWords:Number($('find-words').value),maxDepth:Number($('find-depth').value)};
+  const run = offset => showReport('search',{...filters,offset},root,({total,matches})=>{
+    pagination(root,offset,total,run);
+    reportTable(root,['URL','Status','Words','Field','Match'],matches.map(m=>[m.url,m.status,m.words,m.field,m.snippet]));
+  });
+  run(0);
+};
+$('show-history').onclick = () => {
+  const root=$('history-data');
+  showReport('history',{},root,rows=>{
+    reportTable(root,['Date','Pages','HTTP errors','Words','Avg ms','Issues','High or critical','Compare'],
+      rows.map(c=>[new Date(c.date).toLocaleString(),c.pages,c.errors,c.words,c.avgMs,c.issues,c.urgent,
+        c.id===current?'Selected':actionButton('Use baseline',()=>compareWith(c.id))]));
+  });
+};
+function compareWith(baseline) {
+  const root=$('change-data');
+  if (!baseline) { root.textContent='Select another crawl to compare.';return; }
+  const run = offset => showReport('changes',{baseline,offset},root,({counts,total,changes})=>{
+    root.append(Object.entries(counts).map(([k,v])=>v+' '+k).join(' · ')+'  ');
+    pagination(root,offset,total,run);
+    const detail=document.createElement('pre');
+    detail.className='code-viewer';
+    const inspect = pageUrl => showReport('changes',{baseline,pageUrl},detail,({changes})=>{
+      const change=changes[0];
+      if (!change) return;
+      detail.textContent=JSON.stringify(change.modified,null,2)+'\n';
+      if (change.excerpt) detail.append('Before and after excerpts\n'+change.excerpt.join('\n→\n'));
+      for (const part of change.diff||[]) {
+        const span=document.createElement(part.op==='+'?'ins':part.op==='-'?'del':'span');
+        span.textContent=part.text;detail.append(span);
+      }
+      detail.scrollIntoView({block:'nearest'});
+    });
+    reportTable(root,['URL','Change','Fields','Review'],changes.map(c=>[c.url,c.kind,
+      Object.keys(c.modified).concat(c.textChanged?['markdown']:[]).join(', '),actionButton('View diff',()=>inspect(c.url))]));
+    root.append(detail);
+  });
+  run(0);
+}
+$('show-changes').onclick=()=>compareWith($('compare-target-crawl').value);
+$('shot-mode').onchange=()=>{ $('clip-values').style.display=$('shot-mode').value==='clip'?'flex':'none'; };
+$('shots-run').onclick=async e=>{
+  const button=e.currentTarget;
+  if(!current) { $('shots-status').textContent='Select a crawl first.';return; }
+  const id=current;
+  button.disabled=true;
+  $('shots-status').textContent='Capturing pages…';
+  try {
+    const res=await fetch('/api/crawls/'+encodeURIComponent(id)+'/screenshots',{
+      method:'POST',headers:{'content-type':'application/json','x-call-a-crawl':'download'},
+      body:JSON.stringify({offset:Number($('shots-first').value)-1,limit:Number($('shots-limit').value),
+        fullPage:$('shots-mode').value==='full'})
+    });
+    if(!res.ok) throw Error((await res.json()).error);
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(await res.blob());link.download='screenshots-'+id+'.zip';link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    $('shots-status').textContent='Check manifest.json for captured and skipped pages.';
+  } catch(err) { $('shots-status').textContent=err.message; }
+  finally { button.disabled=false; }
+};
 
 function segmentUrl() {
   return '/crawls/' + encodeURIComponent(current) + '/segments?' + new URLSearchParams({

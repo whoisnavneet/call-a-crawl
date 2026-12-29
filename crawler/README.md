@@ -33,8 +33,8 @@ POST the JSON to `/api/scrape`. On success read `data`. Invalid formats and unsu
 | markdown, html | Main content by default. Set onlyMainContent to false for the full document. Treat HTML as untrusted. |
 | rawHtml, rawBase64 | UTF-8 decoded HTTP HTML or the HTTP body after transport decoding. Raw requests over 4 MiB fail. Binary responses can use rawBase64 alone. Combining raw and rendered outputs may fetch twice. |
 | metadata, json | Page metadata with social tags, or headings and embedded JSON-LD. |
-| links, images | Resolved URLs. Request includeText for linksWithText, or detailed for imageDetails with alt, declared dimensions and source attributes. No extra image fetches. |
-| emails, phoneNumbers | Unique candidates from mailto, tel and page text. International numbers must include + and country code. The parser cannot verify deliverability or all CSS visibility rules. |
+| links, images | Resolved URLs. Request includeText for linksWithText, or detailed for imageDetails with alt, declared dimensions and source attributes. Extra image fetches require enrichment or visual grouping. |
+| emails, phoneNumbers | Unique candidates from mailto, tel and page text. Include a calling code or set defaultCountry. The parser cannot verify deliverability or all CSS visibility rules. |
 | parse | Up to 20 named CSS rules with text, html or attribute outputs in parsed. Missing values return an empty string and multiple matches return an array. |
 | product | First JSON-LD Product or ProductGroup with its first offer and inline variants. Returns null if absent. Image URLs deduplicate unless dedupeImages is false. |
 | branding | Page name, likely logo, favicon, theme color, inline hex colors and font declarations. External stylesheets are excluded. |
@@ -57,7 +57,7 @@ Use the desktop app or REST with Playwright Chromium installed. The following op
 }
 ```
 
-- **screenshot** returns a PNG or JPEG data URL. Choose a CSS selector or fullPage. Optional viewport width and height each accept 240–2560 pixels. Capture is limited to 16 megapixels, 16,000 pixels per side and 8 MiB. Save it locally. There is no hosted link.
+- **screenshot** returns a PNG or JPEG data URL. Choose a CSS selector or fullPage. Optional viewport width and height each accept 240–2560 pixels. Capture is limited to 16 megapixels, 16,000 pixels per side and 8 MiB. Save it locally. Optional local preview links are described below.
 - **mobile** measures viewport metadata, horizontal overflow, small controls and small text at 390 × 844 unless overridden. These are review hints.
 - **xpath** reads up to 100 nodes per expression with up to 1,024 characters per node.
 - **network** watches up to ten exact, same-origin GET URLs without queries or fragments. Returns the first matching response per URL observed before extraction. Only uncompressed text, JSON or JavaScript with declared length up to 128 KiB can include a body. Private or no-store responses are skipped. Review captured content before sharing. Set waitForSelector or waitForMs for delayed data.
@@ -131,3 +131,45 @@ Open a crawl in Workspace and choose Technical Audit. The ring shows overall tec
 The severity bars show shares of all findings, including a separate informational level. Select a bar to filter, then use category and search to narrow the results. “What to fix first” ranks up to five non-informational rules by highest severity, then distinct affected URLs. Selecting a rule replaces existing filters. Open a target URL for inspection or expand its evidence. Clear filters restores the list. CSV and Excel export all findings.
 
 The local GET /api/crawls/:id/audit endpoint supports category, severity, issueId and search together. Filters apply to findings only. The summary always covers the entire crawl.
+
+## Advanced extraction and reports in beta.2
+
+In **Advanced Tools → Choose output formats**, select a source and the outputs you need. Example POST /api/scrape body, also accepted by MCP scrape_page with an allowed origin.
+
+```json
+{
+  "url":"https://example.org/",
+  "formats":[
+    {"type":"markdown","sourcePreference":["markdown-direct","html-conversion"]},
+    "metadata",
+    {"type":"phoneNumbers","defaultCountry":"IN"},
+    {"type":"images","enrich":["dimensions","file","classification"],"dedupe":"visual"},
+    {"type":"json","schema":{"type":"object","required":["title"],"properties":{
+      "title":{"type":"string","selector":"h1"},
+      "urls":{"type":"array","selector":"main a[href]","items":{"type":"string","attribute":"href","format":"uri"}}
+    }}}
+  ]
+}
+```
+
+Direct Markdown requests text/markdown using the Accept header. The default is HTML conversion. Specify both sources to permit fallback. Filtering links or images requires conversion. A direct source plus DOM formats can require two requests. Check metadata.markdownSource.
+
+The JSON Schema subset supports objects, properties, required keys, arrays with items, string, integer, number, boolean and URI strings. CSS selectors are relative to the parent. Use attribute to read an attribute. Without selectors, named fields use itemprop, name, ID or tag. Required mismatches fail explicitly. Limits are 64 fields, depth five, 500 elements per array and 2,000 values. Phone validation uses numbering plans, including national formats with a two-letter country code. It cannot confirm an active subscriber. See phoneDetails for country and type.
+
+Image enrichment fetches up to 40 public HTTPS images (PNG, JPEG, GIF or WebP, first frame) with an 8 MiB per-file and 24 megapixel limit. Link-only extraction stays lightweight. File details include size, type and SHA-256. Classification uses dimensions. Visual matching compares small RGB thumbnails with similar aspect ratios. Inspect duplicateOf before discarding anything. Skipped files remain listed. MCP limits downloads to the authorized origin.
+
+### Screenshots and resource limits
+
+Use `{"type":"screenshot","clip":{"x":0,"y":0,"width":640,"height":400}}` for a rectangle. Choose one of clip, selector and fullPage. An optional top-level captureMinutes from 1 to 1440 returns a local capture.path in REST. This temporary URL uses the same workspace access as the app. The browser download itself does not expire. Restarting the app or exceeding 16 images or 32 MiB can evict previews earlier.
+
+Under **Results Explorer → Advanced search & bulk screenshots**, select the first successful page and batch size. POST /api/crawls/:id/screenshots with the X-Call-a-Crawl header set to download and a JSON body such as `{"offset":0,"limit":25,"fullPage":true}`. Advance offset by limit for the next batch. Only successful public pages are revisited. Each page is restricted to its origin and redirects are blocked. Cross-origin assets may be missing. Each ZIP includes a manifest of capture results in batch order. Only use on authorized sites.
+
+The extractor reuses Chromium in one workspace with new isolated contexts, up to two at once (one below a 2 GiB configured budget). Idle browsers close after 30 seconds. The budget check measures Node RSS. Browser memory is additional.
+
+### Stored reports
+
+Use **Results Explorer** for advanced searches and the **SEO audit** for history and comparisons. POST JSON under /api/crawls/:id/ with the following actions. The same arguments work with the MCP equivalents plus crawlId.
+
+- search / search_pages — try `{"field":"title","pattern":"^product|shop","regex":true,"status":"2xx","minWords":100,"maxDepth":3}`. Combine field, caseSensitive, exclude, method, outcome, minDepth, maxDepth, minWords and maxWords. RE2 syntax excludes backreferences and lookaround. Use limit up to 50 and zero-based offset.
+- history / crawl_history — send {} to view up to 30 runs for the exact start URL with pages, errors, word counts, average durations and audit issue totals.
+- changes / compare_crawls — pass baseline with an older crawl ID and optional offset and limit. Add pageUrl for a word diff. Long or complex changes return excerpts around the first difference.

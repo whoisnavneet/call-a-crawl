@@ -62,8 +62,11 @@ test('MCP reads saved jobs without interrupting the desktop', { timeout: 15000 }
         severity: 'high', confidence: 1, recommendation: 'Add a title' }]);
     store.close();
     const { tools, call, read } = await client(children, ['--db', path]);
-    assert.equal(tools.length, 7);
+    assert.equal(tools.length, 10);
     assert.ok(!tools.includes('scrape_page'));
+    assert.deepEqual(await read('search_pages',{...id,regex:true,pattern:'^test'}),{total:0,matches:[]});
+    assert.ok(tools.includes('crawl_history'));
+    assert.ok(tools.includes('compare_crawls'));
     assert.deepEqual(await read('crawl_segments',id), {total:0,segments:[]});
     assert.equal((await call('start_crawl', {})).error.code, -32602);
     assert.equal((await call('list_pages', { ...id, limit: 51 })).error.code, -32602);
@@ -155,4 +158,21 @@ test('MCP downloads only recorded assets and never replaces an existing file', {
     assert.equal(report.download.ok, true);
     assert.equal(report.upload.ok, false);
     assert.deepEqual(readFileSync(join(dir, result.filename)), Buffer.from([0, 255, 1]));
+});
+
+test('MCP browser option is gated by a configured HTTPS origin and returns image content',async t=>{
+    const {children}=fixture(t);
+    const url='https://1.1.1.1';
+    const moduleUrl=new URL('../dist/core/fetchers.js',import.meta.url).href;
+    const {call}=await client(children,['--allow-origin',url,'--allow-browser'],`
+        const {PlaywrightFetcher}=await import('${moduleUrl}');
+        PlaywrightFetcher.prototype.fetch=async (target,strategy,options)=>{
+            if(options.restrictedOrigin!=='${url}' || !options.publicOnly) throw Error('Missing browser restriction');
+            return {html:'<h1>Rendered</h1>',status:200,finalUrl:target,screenshot:'data:image/png;base64,AQID'};
+        };
+    `);
+    const res=await call('scrape_page',{url,formats:['screenshot','json']});
+    assert.equal(res.result.content[1].type,'image');
+    assert.equal(JSON.parse(res.result.content[0].text).json.headings[0],'Rendered');
+    assert.ok((await call('scrape_page',{url:'https://example.org/',forceBrowser:true})).result.isError);
 });

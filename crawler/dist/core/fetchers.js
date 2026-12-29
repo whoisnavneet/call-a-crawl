@@ -162,17 +162,17 @@ export class PlaywrightFetcher {
                     '--disk-cache-size=104857600',
                 ],
             }));
-            this.browserPromise.catch(() => {
-                this.browserPromise = null;
-            });
+            const started = this.browserPromise;
+            const reset = () => { if (this.browserPromise === started) this.browserPromise = null; };
+            started.then(browser => browser.once('disconnected', reset), reset);
         }
         return this.browserPromise;
     }
-    async fetch(url, strategy, options) {
+    async fetch(url, strategy, options, launcher = this) {
         const t0 = Date.now();
         let browser;
         try {
-            browser = await this.launch();
+            browser = await launcher.launch();
         }
         catch (e) {
             return {
@@ -195,6 +195,10 @@ export class PlaywrightFetcher {
         const context = await browser.newContext(contextOptions);
         const redirectChain = [];
         try {
+            if (options?.restrictedOrigin) {
+                await context.routeWebSocket('**/*', socket => socket.close());
+                context.on('page', p => { if (context.pages().length > 1) p.close().catch(() => {}); });
+            }
             const page = await context.newPage();
             const network = options?.urls && captureNetwork(page, options.urls);
             page.on('response', (res) => {
@@ -205,6 +209,9 @@ export class PlaywrightFetcher {
             });
             const router = options?.publicOnly ? context : page;
             await router.route('**/*', async (route) => {
+                const request = route.request();
+                if (options?.restrictedOrigin && (new URL(request.url()).origin !== options.restrictedOrigin ||
+                    !['GET','HEAD'].includes(request.method()))) return route.abort().catch(() => {});
                 if (options?.publicOnly) {
                     try { await assertPublicTarget(route.request().url()); }
                     catch { return route.abort().catch(() => undefined); }
@@ -213,9 +220,16 @@ export class PlaywrightFetcher {
                 if (type === 'media' || (!shot && !options?.mobile && (type === 'image' || type === 'font'))) {
                     route.abort().catch(() => undefined);
                 }
-                else {
-                    route.continue().catch(() => undefined);
-                }
+                else if (options?.restrictedOrigin) {
+                    // Do not let Chromium follow unchecked redirects from an allowed origin.
+                    let res;
+                    try {
+                        res = await route.fetch({ maxRedirects: 0, timeout: 15000 });
+                        if (res.status() >= 300 && res.status() < 400) return await route.abort();
+                        await route.fulfill({ response: res });
+                    } catch { await route.abort().catch(() => {}); }
+                    finally { await res?.dispose().catch(() => {}); }
+                } else await route.continue().catch(() => {});
             });
             const response = await page.goto(url, { waitUntil: strategy, timeout: 30_000 });
             if (strategy === 'commit') {
@@ -242,6 +256,8 @@ export class PlaywrightFetcher {
             }
             const hydrationMs = Date.now() - h0;
             const finalUrl = page.url();
+            if (options?.restrictedOrigin && new URL(finalUrl).origin !== options.restrictedOrigin)
+                throw Error('Page outside allowed origin');
             if (!options?.allowCrossOrigin && !isAllowedScope(finalUrl, this.startOrigin, this.subdomainMode)) {
                 return {
                     status: response?.status() ?? null,
@@ -254,6 +270,7 @@ export class PlaywrightFetcher {
                 };
             }
             const html = await page.content();
+            if (Buffer.byteLength(html) > LIMITS.maxBodyBytes) throw Error('Rendered document exceeds 4 MiB');
             const inspection = await inspectLayout(page, options);
             if (network) inspection.network = await network();
             let screenshot;
@@ -262,14 +279,14 @@ export class PlaywrightFetcher {
                 const capture = { type, quality: shot.quality, timeout: 10000,
                     animations: shot.settleAnimations === false ? 'allow' : 'disabled' };
                 const element = shot.selector ? page.locator('css=' + shot.selector).first() : null;
-                const size = element ? await element.boundingBox({ timeout: 5000 })
+                const size = shot.clip ?? (element ? await element.boundingBox({ timeout: 5000 })
                     : shot.fullPage ? await page.evaluate(() => ({
                         width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight,
-                    })) : page.viewportSize();
+                    })) : page.viewportSize());
                 if (!size || size.width * size.height > 16000000 || Math.max(size.width, size.height) > 16000)
                     throw new Error('Screenshot target unavailable or too large');
                 const bytes = element ? await element.screenshot(capture)
-                    : await page.screenshot({ ...capture, fullPage: shot.fullPage ?? false });
+                    : await page.screenshot({ ...capture, clip: shot.clip, fullPage: shot.fullPage ?? false });
                 if (bytes.length > 8 * 1024 * 1024) throw new Error('Screenshot exceeds 8 MiB');
                 screenshot = 'data:image/' + type + ';base64,' + bytes.toString('base64');
             }
@@ -303,8 +320,9 @@ export class PlaywrightFetcher {
     async close() {
         if (!this.browserPromise)
             return;
-        const b = await this.browserPromise.catch(() => null);
+        const closing = this.browserPromise;
         this.browserPromise = null;
+        const b = await closing.catch(() => null);
         await b?.close().catch(() => undefined);
     }
 }

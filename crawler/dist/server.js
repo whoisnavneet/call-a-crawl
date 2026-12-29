@@ -1,3 +1,6 @@
+import { BrowserPool } from './core/browser-pool.js';
+import { comparePages, history, searchPages } from './core/research.js';
+import { Captures, screenshotBatch } from './core/screenshots.js';
 import { segmentReport, segmentsCsv } from './core/segments.js';
 import { Readable } from 'node:stream';
 import { archive, assetBatch } from './core/asset-archive.js';
@@ -111,6 +114,30 @@ export function buildServer(manager, port = 3001, options = {}) {
         return reply.type('text/html; charset=utf-8').send(html);
     });
     app.get('/api/health', async () => ({ ok: true, version: '0.9.3-beta.2', product: 'Call-a-Crawl by Webline Cloud', author: 'Created by Navneet Kumar (https://whoisnavneet.com)' }));
+    const browserPool = new BrowserPool();
+    const captures = new Captures();
+    app.addHook('onClose', async () => { captures.close(); await browserPool.close(); });
+    app.get('/api/captures/:key', async (req,reply) => {
+        const image = captures.get(req.params.key);
+        if (!image) return reply.code(404).send({ error:'Capture expired or unavailable' });
+        return reply.type(image.type).header('Cache-Control','private, no-store').send(image.bytes);
+    });
+    app.post('/api/crawls/:id/screenshots', { bodyLimit: 4096 }, async (req,reply) => {
+        if (req.headers['x-call-a-crawl'] !== 'download') return reply.code(400).send({error:'Use the download header'});
+        try {
+            const { files } = screenshotBatch(manager.store.db,req.params.id,req.body ?? {},browserPool);
+            return reply.type('application/zip').header('Cache-Control','no-store')
+                .header('Content-Disposition','attachment; filename="screenshots.zip"')
+                .send(Readable.from(files,{ objectMode:false }));
+        } catch (err) { return reply.code(400).send({error:err.message}); }
+    });
+    for (const [route, action] of Object.entries({ search:searchPages, changes:comparePages, history })) {
+        app.post('/api/crawls/:id/'+route, { bodyLimit:16384 }, async (req,reply) => {
+            if (!manager.store.getCrawl(req.params.id)) return reply.code(404).send({error:'Unknown crawl'});
+            try { return action(manager.store.db,req.params.id,req.body ?? {}); }
+            catch (err) { return reply.code(400).send({error:err.message}); }
+        });
+    }
     // --- Call-a-Crawl Instant Scrape & Domain Map Endpoints ---
     app.post('/api/scrape', { bodyLimit: 128 * 1024 }, async (req, reply) => {
         const body = (req.body ?? {});
@@ -118,7 +145,12 @@ export function buildServer(manager, port = 3001, options = {}) {
             return reply.code(400).send({ success: false, error: 'url is required' });
         for (const key of ['profileId', 'cookies', 'headers', 'storageState', 'rawCookies', 'password']) delete body[key];
         try {
-            const res = await scrapeUrl(body);
+            const ttl = body.captureMinutes;
+            if (ttl !== undefined && (!Number.isInteger(ttl) || ttl < 1 || ttl > 1440))
+                return reply.code(400).send({error:'Use 1–1440 minutes'});
+            const res = await scrapeUrl(body, undefined, browserPool);
+            if (ttl && res.data?.screenshot) res.data.capture = captures.keep(res.data.screenshot, ttl);
+            reply.header('Cache-Control','private, no-store');
             if (!res.success)
                 return reply.code(422).send(res);
             return res;

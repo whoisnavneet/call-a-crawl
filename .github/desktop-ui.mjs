@@ -25,6 +25,10 @@ try{
  await page.getByText(/Page Extractor & Domain Mapper/).waitFor();
  await page.click('#extract-options summary');
  await page.check('#extract-fields input[value="emails"]');
+ await page.check('#extract-fields input[value="screenshot"]');
+ await page.selectOption('#shot-mode','clip');
+ await page.fill('#clip-width','240');
+ await page.selectOption('#md-preference','auto');
  await page.fill('#scrape-url','https://example.org/');
  await page.route('**/api/scrape',route=>route.fulfill({json:{success:true,data:{
    emails:['person@example.org'],markdown:'Fixture',links:[],linksWithText:[]
@@ -34,6 +38,8 @@ try{
    page.click('#btn-run-scrape')
  ]);
  assert.ok(extraction.postDataJSON().formats.includes('emails'));
+ assert.equal(extraction.postDataJSON().formats.find(f=>f.type==='screenshot').clip.width,240);
+ assert.equal(extraction.postDataJSON().formats.find(f=>f.type==='markdown').sourcePreference[0],'markdown-direct');
  await page.waitForSelector('#extra-result');
  assert.match(await page.innerText('#extra-result'),/person@example.org/);
  const [json]=await Promise.all([page.waitForEvent('download'),page.click('#save-extraction')]);
@@ -84,6 +90,16 @@ try{
    assert.ifError(capture.error);
    assert.ok(capture.screenshot.startsWith('data:image/png;base64,iVBOR'));
    assert.equal(capture.inspection.mobile.width,390);
+   for (let i=0;i<2;i++) {
+     const result=await fetcher.fetch(base+'/', 'domcontentloaded',{
+       restrictedOrigin:base, screenshot:{clip:{x:0,y:0,width:128,height:64}}
+     });
+     assert.ifError(result.error);
+     const bytes=Buffer.from(result.screenshot.split(',')[1],'base64');
+     assert.equal(bytes.readUInt32BE(16),128);
+     assert.equal(bytes.readUInt32BE(20),64);
+     assert.equal(browser.contexts().length,1);
+   }
    assert.deepEqual(capture.inspection.xpath[0].values,['Capture']);
    assert.equal(capture.inspection.network[0].body,'{"count":2}');
  } finally { fixture.close(); }

@@ -33,7 +33,7 @@ async function request(url, signal) {
     });
 }
 
-export async function downloadAsset(row, origins, open = request) {
+export async function downloadAsset(row, origins, open = request, limit = cap) {
     const url = new URL(row.url);
     if (url.protocol !== 'https:' || url.port || url.username || url.password ||
         url.hostname.startsWith('[') || (origins && !origins.includes(url.origin)))
@@ -41,7 +41,7 @@ export async function downloadAsset(row, origins, open = request) {
     const signal = AbortSignal.timeout(30000);
     const response = await open(url, signal);
     try {
-        if (response.statusCode !== 200 || Number(response.headers['content-length']) > cap ||
+        if (response.statusCode !== 200 || Number(response.headers['content-length']) > limit ||
             /html/i.test(response.headers['content-type'] || '') ||
             (response.headers['content-encoding'] || 'identity') !== 'identity')
             throw new Error('Unsupported response');
@@ -49,7 +49,7 @@ export async function downloadAsset(row, origins, open = request) {
         let size = 0;
         for await (const chunk of response) {
             size += chunk.length;
-            if (size > cap) throw new Error('File too large');
+            if (size > limit) throw new Error('File too large');
             chunks.push(chunk);
         }
         return { name: filename(url, row.id), body: Buffer.concat(chunks, size) };

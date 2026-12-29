@@ -1,3 +1,4 @@
+import { enrichImages } from './image-inspection.js';
 import { load } from 'cheerio';
 import { extractFormats, formatsFor } from './formats.js';
 import { httpFetch, PlaywrightFetcher } from './fetchers.js';
@@ -14,7 +15,7 @@ const DEFAULT_USER_AGENT = 'Call-a-Crawl/0.9.3-beta.2 (Webline Cloud; +https://c
  * internal/external links, and rich structured metadata (JSON-LD, OpenGraph, Twitter).
  * Features autonomous adaptive HTTP-to-Playwright escalation.
  */
-export async function scrapeUrl(options, allowedOrigin) {
+export async function scrapeUrl(options, allowedOrigin, pool) {
     const fail = (error, statusCode) => ({ success: false, error, statusCode });
     let formats;
     try {
@@ -44,14 +45,34 @@ export async function scrapeUrl(options, allowedOrigin) {
         urls.add(target.href);
     }
     const render = Boolean(options.forceBrowser || screenshot || mobile || expressions || urls.size);
-    if (allowedOrigin && render) return fail('Browser capture is available via REST only');
+    if (allowedOrigin && render && !pool) return fail('Enable --allow-browser for browser capture');
     const needsDom = [...formats.keys()].some(k => !['rawHtml', 'rawBase64'].includes(k));
     const data = {};
+    const md = formats.get('markdown');
+    const preferences = md?.sourcePreference ?? ['html-conversion'];
     let http;
+    async function directMarkdown() {
+        if (md.includeImages === false || md.includeLinks === false) return false;
+        const res = await httpFetch(norm, origin, userAgent, true, subdomainMode, true, undefined,
+            { accept:'text/markdown' }, { raw:true, publicOnly:true, origin:allowedOrigin });
+        if (res.status >= 200 && res.status < 300 && /^text\/markdown(?:;|$)/i.test(res.contentType)
+            && res.html && !detectChallenge(res.html,res.status)) {
+            data.markdown = res.html;
+            return true;
+        }
+        return false;
+    }
+    if (preferences[0] === 'markdown-direct') {
+        if (await directMarkdown()) {
+            if (formats.size === 1) return { success:true, data };
+        } else if (preferences.length === 1) return fail('Direct Markdown unavailable or incompatible with link/image filtering');
+    }
     if (!render || raw) {
         http = await httpFetch(norm, origin, userAgent, false, subdomainMode, true, undefined, undefined,
             { raw, publicOnly: true, origin: allowedOrigin });
         if (http.error) return fail(http.error);
+        if (preferences[1] === 'markdown-direct' && !http.html && formats.size === 1 && ![401,403,429].includes(http.status)
+            && await directMarkdown()) return { success:true, data };
         if ([401, 403, 429].includes(http.status) || detectChallenge(http.html, http.status))
             return fail('Access restricted or security challenge detected', http.status);
         if (formats.has('rawHtml')) {
@@ -65,11 +86,13 @@ export async function scrapeUrl(options, allowedOrigin) {
     if (render || (!allowedOrigin && http.status >= 200 && http.status < 300 && http.html && isLikelyJsShell(http.html))) {
         const pw = new PlaywrightFetcher(userAgent, origin, subdomainMode);
         try {
-            const response = await pw.fetch(norm, 'domcontentloaded', {
+            const capture = launcher => pw.fetch(norm, 'domcontentloaded', {
+                restrictedOrigin: allowedOrigin,
                 waitForSelector: options.waitForSelector, waitForMs: options.waitForMs,
                 allowCrossOrigin: true, publicOnly: true, screenshot, mobile, expressions,
                 urls: urls.size ? urls : undefined,
-            });
+            }, launcher);
+            const response = pool ? await pool.run(capture) : await capture();
             if (render || (response.html && !response.error)) result = response;
         } finally { await pw.close(); }
     }
@@ -111,14 +134,18 @@ export async function scrapeUrl(options, allowedOrigin) {
         sourceURL: options.url,
         finalURL: finalUrl,
     };
+    if (md) metadata.markdownSource = data.markdown ? 'markdown-direct' : 'html-conversion';
     if (formats.has('metadata')) data.metadata = metadata;
-    extractFormats(data, formats, $, html, finalUrl, origin, subdomainMode, metadata);
+    try { extractFormats(data, formats, $, html, finalUrl, origin, subdomainMode, metadata); }
+    catch (error) { return fail(error.message); }
+    const images = formats.get('images');
+    if (images?.enrich || images?.dedupe)
+        await enrichImages(data, images, allowedOrigin ? [allowedOrigin] : undefined);
     // Readability mutates the document. Run it after all full-page extractors.
-    if (formats.has('markdown') || formats.has('html')) {
-        const md = formats.get('markdown');
+    if ((md && !data.markdown) || formats.has('html')) {
         const main = onlyMainContent ? extractMainContent(html, finalUrl, $, md) : null;
         if (formats.has('html')) data.html = main?.cleanHtml ?? html;
-        if (md) data.markdown = main?.markdown ?? htmlToMarkdown($, md);
+        if (md && !data.markdown) data.markdown = main?.markdown ?? htmlToMarkdown($, md);
     }
     return { success: true, data };
 }
