@@ -1,3 +1,4 @@
+import { phones, phoneRegion, project, checkSchema } from './structured.js';
 import { load } from 'cheerio';
 import { extractAssets } from './assets.js';
 import { extractCustomFields, extractPage } from './extract.js';
@@ -6,10 +7,11 @@ import { normalizeUrl } from './url.js';
 export const formatNames = ['markdown', 'metadata', 'links', 'html', 'rawHtml', 'rawBase64',
     'emails', 'phoneNumbers', 'parse', 'images', 'json', 'product', 'branding', 'screenshot', 'mobile', 'accessibility', 'proofread', 'network', 'xpath'];
 const options = {
-    markdown: ['includeImages', 'includeLinks'], links: ['includeText'], images: ['detailed'],
+    markdown: ['includeImages', 'includeLinks', 'sourcePreference'], links: ['includeText'], images: ['detailed','enrich','dedupe'],
+    json: ['schema'], phoneNumbers: ['defaultCountry'],
     parse: ['rules'], product: ['dedupeImages'],
     proofread: ['replacements'], network: ['urls'], xpath: ['expressions'],
-    screenshot: ['selector', 'fullPage', 'viewport', 'format', 'quality', 'settleAnimations'],
+    screenshot: ['clip', 'selector', 'fullPage', 'viewport', 'format', 'quality', 'settleAnimations'],
 };
 function requireOption(ok, message) {
     if (!ok) throw new Error(message);
@@ -28,6 +30,18 @@ export function formatsFor(input = ['markdown', 'metadata']) {
             requireOption(options[type]?.includes(key), 'Unsupported option for ' + type);
             if (['includeImages', 'includeLinks', 'includeText', 'detailed', 'dedupeImages', 'fullPage', 'settleAnimations'].includes(key))
                 requireOption(typeof f[key] === 'boolean', key + ' must be boolean');
+        }
+        if (type === 'json' && f.schema !== undefined) checkSchema(f.schema);
+        if (type === 'phoneNumbers') phoneRegion(f.defaultCountry);
+        if (type === 'markdown' && f.sourcePreference !== undefined) {
+            const prefs = f.sourcePreference;
+            requireOption(Array.isArray(prefs) && integer(prefs.length,1,2) && new Set(prefs).size === prefs.length
+                && prefs.every(v => ['html-conversion','markdown-direct'].includes(v)), 'Invalid Markdown preference list');
+        }
+        if (type === 'images') {
+            requireOption(f.dedupe === undefined || f.dedupe === 'visual', 'Use visual deduplication');
+            if (f.enrich !== undefined) requireOption(Array.isArray(f.enrich) && integer(f.enrich.length,1,3)
+                && f.enrich.every(v => ['dimensions','classification','file'].includes(v)), 'Invalid image enrichment');
         }
         if (type === 'parse') {
             requireOption(Array.isArray(f.rules) && integer(f.rules.length, 1, 20), 'Supply 1 to 20 CSS rules');
@@ -55,6 +69,12 @@ export function formatsFor(input = ['markdown', 'metadata']) {
             requireOption(['png', 'jpeg'].includes(f.format ?? 'png'), 'Use png or jpeg');
             requireOption(f.quality === undefined || (f.format === 'jpeg' && integer(f.quality, 1, 100)), 'Quality requires JPEG and a value from 1 to 100');
             requireOption(f.selector === undefined || (!f.fullPage && text(f.selector, 256)), 'Choose a selector or full page');
+            if (f.clip !== undefined) {
+                const c = f.clip;
+                requireOption(!f.selector && !f.fullPage && integer(c?.x,0,16000) && integer(c?.y,0,16000)
+                    && integer(c.width,1,16000) && integer(c.height,1,16000) && c.width*c.height <= 16000000,
+                    'Supply a bounded clip instead of selector or fullPage');
+            }
             if (f.viewport !== undefined)
                 requireOption(integer(f.viewport?.width, 240, 2560) && integer(f.viewport?.height, 240, 2560), 'Viewport dimensions must be 240–2560');
         }
@@ -63,16 +83,14 @@ export function formatsFor(input = ['markdown', 'metadata']) {
     return selected;
 }
 
-function contacts($, value, kind) {
-    const email = kind === 'emails';
-    const scheme = email ? 'mailto:' : 'tel:';
+function emails($, value) {
+    const scheme = 'mailto:';
     const values = new Set();
     function collect(s) {
-        const pattern = email ? /[a-z0-9._%+-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,63}\b/gi
-            : /\+[1-9](?:[ ().-]{0,4}\d){6,14}(?!\d)/g;
+        const pattern = /[a-z0-9._%+-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,63}\b/gi;
         for (const [match] of s.matchAll(pattern)) {
-            if (email && (/^\.|\.@|\.\.|@-|\.-|-(?:\.|$)/.test(match) || match.length > 254)) continue;
-            values.add(email ? match.toLowerCase() : '+' + match.replace(/\D/g, ''));
+            if ((/^\.|\.@|\.\.|@-|\.-|-(?:\.|$)/.test(match) || match.length > 254)) continue;
+            values.add(match.toLowerCase());
         }
     }
     $('a[href]').each((_, el) => {
@@ -113,7 +131,7 @@ export function extractFormats(data, formats, $, html, url, origin, scope, metad
         const assets = extractAssets(html, url, origin, scope, $);
         if (formats.has('images')) {
             data.images = assets.images.map(img => img.url);
-            if (formats.get('images').detailed) data.imageDetails = assets.images;
+            if (formats.get('images').detailed || formats.get('images').enrich || formats.get('images').dedupe) data.imageDetails = assets.images;
         }
         if (formats.get('links')?.includeText)
             data.linksWithText = assets.detailedLinks.map(link => ({ url: link.toUrl, text: link.anchorText ?? '' }));
@@ -132,14 +150,17 @@ export function extractFormats(data, formats, $, html, url, origin, scope, metad
             fonts: unique(/font-family\s*:\s*([^;}]+)/gi),
         };
     }
-    if (formats.has('json')) data.json = { title: metadata.title, description: metadata.description,
+    if (formats.has('json')) data.json = formats.get('json').schema ? project($, formats.get('json').schema, url) : { title: metadata.title, description: metadata.description,
         url, headings: $('h1,h2,h3').map((_, el) => $(el).text().trim()).get(), schemaOrg: metadata.schemaOrg };
     if (formats.has('emails') || formats.has('phoneNumbers')) {
         const body = $('body').clone();
         body.find('script,style,noscript,template,[hidden],[aria-hidden="true"]').remove();
         body.find('br,p,div,li,td,a,section').each((_, el) => { $(el).before(' ').after(' '); });
-        for (const kind of ['emails', 'phoneNumbers'])
-            if (formats.has(kind)) data[kind] = contacts($, body.text(), kind);
+        if (formats.has('emails')) data.emails = emails($, body.text());
+        if (formats.has('phoneNumbers')) {
+            data.phoneDetails = phones($, body.text(), formats.get('phoneNumbers').defaultCountry);
+            data.phoneNumbers = data.phoneDetails.map(p => p.number);
+        }
     }
 }
 

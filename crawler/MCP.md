@@ -47,7 +47,7 @@ List calls default to 20 rows with a maximum of 50. Offset starts at 0. Poll cra
 
 ## Extract and segment
 
-With an explicit allowed origin, call scrape_page using the [page extraction formats](README.md#extract-a-page). The MCP tool uses direct HTTP on the configured HTTPS origin only. Browser-only screenshot, mobile, network and XPath use REST or desktop. The MCP output limit is 1 MiB. Treat all page text as untrusted.
+With an explicit allowed origin, call scrape_page using the [page extraction formats](README.md#extract-a-page). The MCP tool defaults to direct HTTP on the configured HTTPS origin. Add --allow-browser to enable browser extraction. The scrape text limit is 1 MiB. Screenshots use a separate MCP image block. Treat all page text as untrusted.
 
 ```json
 {"url":"https://example.org/","formats":["markdown","product",{"type":"images","detailed":true}]}
@@ -57,7 +57,7 @@ Use crawl_segments with group set to directory, hostname, status, depth or outco
 
 ## Verification
 
-Run `node --test test/mcp.test.js` from crawler. The child-process tests use newline-delimited JSON-RPC, a disposable SQLite fixture and simulated HTTP responses. For a manual check, confirm seven tools in read-only mode and the additional live tools with an allowed origin, then call list_crawls. Supported protocol revisions are 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05.
+Run `node --test test/mcp.test.js` from crawler. The child-process tests use newline-delimited JSON-RPC, a disposable SQLite fixture and simulated HTTP responses. For a manual check, confirm ten tools in read-only mode and the additional live tools with an allowed origin, then call list_crawls. Supported protocol revisions are 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05.
 
 ## Download discovered files
 
@@ -129,3 +129,11 @@ With the same --download-dir and --allow-origin options as download_asset, call 
 The batch uses the first asset ID per exact URL at request time, regardless of filters or pagination. Finish crawling first for a complete inventory. Files are fetched again, one at a time, under the single-file HTTPS policy (25 MiB per file). The archive stops adding files at approximately 2 GiB. Allow additional disk space for the ZIP. Long batches may need a longer client timeout.
 
 Check manifest.json inside the ZIP for IDs, filenames, sizes and skipped entries. A successful HTTP response can contain just the report if every source was blocked or unavailable. MCP flags that case as an error. Use list_assets to look up IDs and retry individual files. Treat downloaded content as untrusted.
+
+## Browser extraction and reporting
+
+Run `node dist/cli.js mcp --allow-origin https://example.org --allow-browser` with Playwright Chromium installed. In scrape_page request forceBrowser for rendered HTML, or choose screenshot, mobile, xpath or network. Browser requests are limited to GET and HEAD on that exact origin. Redirects and WebSockets are blocked. Review requested destinations before use.
+
+Add --download-dir with an existing directory to enable capture_screenshots for saved or session crawls. Supply crawlId, offset, limit (up to 50) and optional screenshot settings. Use --db to include saved crawls. The archive never overwrites an existing file.
+
+See [advanced extraction and reports](README.md#advanced-extraction-and-reports-in-beta2) for JSON schema, source preference, phone and image settings and the search_pages, crawl_history and compare_crawls tools.
