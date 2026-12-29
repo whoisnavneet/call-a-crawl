@@ -4,6 +4,76 @@ Created by [Navneet Kumar](https://whoisnavneet.com/)
 
 [Upgrade an existing installation](UPGRADE.md) before starting this copy.
 
+## Extract a page
+
+Open **Advanced Tools → Choose output formats**, enter an authorized public URL and select **Extract Page**. The default outputs are Markdown, metadata, main HTML, raw HTML and links. Additional results include diagnostics and a screenshot preview with a save link. Download JSON saves all chosen outputs. The output reflects the source page and may contain personal information. Only collect data you are authorized to use.
+
+The REST endpoint accepts the same format names and optional objects. Omitting formats in REST returns Markdown and metadata. Send a nonempty list with each type at most once.
+
+```json
+{
+  "url": "https://example.org/",
+  "formats": [
+    { "type": "markdown", "includeImages": false, "includeLinks": true },
+    { "type": "links", "includeText": true },
+    { "type": "images", "detailed": true },
+    { "type": "parse", "rules": [
+      { "name": "heading", "selector": "h1" },
+      { "name": "canonical", "selector": "link[rel=canonical]", "type": "attribute", "attribute": "href" }
+    ] },
+    "metadata", "json", "emails", "phoneNumbers", "product", "branding", "accessibility", "proofread"
+  ]
+}
+```
+
+POST the JSON to `/api/scrape`. On success read `data`. Invalid formats and unsupported options return a failed request. These operations run locally without a model or provider account.
+
+| Format | Output and limits |
+| --- | --- |
+| markdown, html | Main content by default. Set onlyMainContent to false for the full document. Treat HTML as untrusted. |
+| rawHtml, rawBase64 | UTF-8 decoded HTTP HTML or the HTTP body after transport decoding. Raw requests over 4 MiB fail. Binary responses can use rawBase64 alone. Combining raw and rendered outputs may fetch twice. |
+| metadata, json | Page metadata with social tags, or headings and embedded JSON-LD. |
+| links, images | Resolved URLs. Request includeText for linksWithText, or detailed for imageDetails with alt, declared dimensions and source attributes. No extra image fetches. |
+| emails, phoneNumbers | Unique candidates from mailto, tel and page text. International numbers must include + and country code. The parser cannot verify deliverability or all CSS visibility rules. |
+| parse | Up to 20 named CSS rules with text, html or attribute outputs in parsed. Missing values return an empty string and multiple matches return an array. |
+| product | First JSON-LD Product or ProductGroup with its first offer and inline variants. Returns null if absent. Image URLs deduplicate unless dedupeImages is false. |
+| branding | Page name, likely logo, favicon, theme color, inline hex colors and font declarations. External stylesheets are excluded. |
+| accessibility | Static checks for alternative text, accessible names, heading sequence, language and page title. Follow up manually. |
+| proofread | Flags adjacent repeated words and a small list of common English typos. Add a replacements object with lowercase keys to extend the list. Up to 100 suggestions. |
+
+### Browser formats
+
+Use the desktop app or REST with Playwright Chromium installed. The following options request a rendered page.
+
+```json
+{
+  "url": "https://example.org/",
+  "formats": [
+    { "type": "screenshot", "fullPage": true, "format": "jpeg", "quality": 80, "settleAnimations": true },
+    "mobile",
+    { "type": "xpath", "expressions": ["//main/h1"] },
+    { "type": "network", "urls": ["/catalog.json"] }
+  ]
+}
+```
+
+- **screenshot** returns a PNG or JPEG data URL. Choose a CSS selector or fullPage. Optional viewport width and height each accept 240–2560 pixels. Capture is limited to 16 megapixels, 16,000 pixels per side and 8 MiB. Save it locally. There is no hosted link.
+- **mobile** measures viewport metadata, horizontal overflow, small controls and small text at 390 × 844 unless overridden. These are review hints.
+- **xpath** reads up to 100 nodes per expression with up to 1,024 characters per node.
+- **network** watches up to ten exact, same-origin GET URLs without queries or fragments. Returns the first matching response per URL observed before extraction. Only uncompressed text, JSON or JavaScript with declared length up to 128 KiB can include a body. Private or no-store responses are skipped. Review captured content before sharing. Set waitForSelector or waitForMs for delayed data.
+
+### Site checks and reporting
+
+In **Advanced Crawl Settings → Seeds & Archive Bundle**, enable page review for accessibility and copy checks. Alternatively set `reviewPages` to true when posting to `/api/crawls` or using MCP start_crawl. Review suggestions in the SEO audit. New crawls group duplicate pages by normalized main text. Crawl comparisons also check stored Markdown for edits that keep the same title and word count.
+
+Under **Technical SEO overview → Segments & Data Studio export**, group by directory, hostname, status, outcome or depth. Filter using literal text in URLs or Markdown. Preview the first 100 groups or export all rows. Use `GET /api/crawls/:id/segments?group=directory&search=shop&format=csv` or omit format for JSON. Upload the CSV as a Data Studio source and use segment as the dimension with pages, successful, httpErrors, words and totalMs as numeric metrics. Total time is the sum of recorded page durations.
+
+### Authorized HTTPS Basic crawls
+
+Personal mode only. Configure CAC_BASIC_ORIGIN as a bare HTTPS origin with no trailing slash and CAC_BASIC_AUTH as username and password separated by a colon. Supply the values through a protected process environment. Keep them out of shell history, URLs, requests, source control and shared machines. Use a dedicated read-only account. Restart with the environment removed to disable the profile.
+
+Select **Use configured HTTPS Basic profile** or explicitly pass `useBasicAuth: true` to POST /api/crawls or an authorized MCP start_crawl. Only the configured origin is eligible. Credentials are held in memory for requests and excluded from stored settings. Private page contents can still be saved in crawl results and exports. Protect those files. Authenticated runs enforce robots rules and skip browser fallback, automatic sitemap discovery, retries, webhooks and resume. Form login and cookie import are unsupported.
+
 ## Download all assets
 In **Workspace**, select a crawl and click **Download all assets (ZIP)** beside **Export Report** to fetch every distinct file URL recorded for the selected crawl across all pages. Filters and the individual file action do not affect the ZIP. Check manifest.json for skipped files. [REST and MCP instructions](MCP.md#download-all-assets).
 

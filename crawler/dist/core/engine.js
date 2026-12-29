@@ -1,3 +1,4 @@
+import { reviewMarkup, checkCopy } from './formats.js';
 import { load } from 'cheerio';
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -103,7 +104,9 @@ export class CrawlEngine {
     active = 0;
     startOrigin;
     abortController = new AbortController();
-    constructor(store, id, opts, makeBrowser) {
+    #authorization;
+    constructor(store, id, opts, makeBrowser, authorization) {
+        this.#authorization = authorization;
         this.store = store;
         this.id = id;
         this.opts = opts;
@@ -125,7 +128,7 @@ export class CrawlEngine {
     async run() {
         this.store.log(this.id, 'info', `Crawl started: ${this.opts.startUrl}`);
         const isResume = this.store.counters(this.id).evaluated > 0;
-        if (!isResume) {
+        if (!isResume && !this.#authorization) {
             await this.discoverSitemaps();
         }
         const workers = Array.from({ length: this.opts.concurrency }, () => this.worker());
@@ -245,11 +248,23 @@ export class CrawlEngine {
             crawledAt: new Date().toISOString(),
         };
     }
+    fetchDocument(url) {
+        const auth = this.#authorization;
+        return httpFetch(url, this.startOrigin, this.opts.userAgent, false, this.opts.subdomainMode,
+            false, this.abortController.signal, auth ? { authorization: auth } : undefined,
+            auth ? { origin: this.startOrigin, publicOnly: true } : undefined);
+    }
+    fetchRobotsWithAuth(url) {
+        return httpFetch(url, this.startOrigin, this.opts.userAgent, true, 'exact', false,
+            this.abortController.signal, { authorization: this.#authorization }, { origin: this.startOrigin, publicOnly: true });
+    }
     getRobots() {
         if (!this.robotsPromise) {
             this.robotsPromise = (async () => {
                 const robotsUrl = `${this.startOrigin}/robots.txt`;
-                const r = await httpFetch(robotsUrl, this.startOrigin, this.opts.userAgent, true, 'apex_www', false, this.abortController.signal);
+                const r = this.#authorization ? await this.fetchRobotsWithAuth(robotsUrl)
+                    : await httpFetch(robotsUrl, this.startOrigin, this.opts.userAgent, true, 'apex_www', false, this.abortController.signal);
+                if (this.#authorization && (r.error || r.status === 401 || r.status === 403)) return disallowAll;
                 if (r.error || r.status === null) {
                     this.store.log(this.id, 'warn', `robots.txt unreachable (${r.error}); treating as allow-all`);
                     return allowAll;
@@ -304,7 +319,7 @@ export class CrawlEngine {
         const attempts = [];
         let fallbackReason = null;
         // 1. Direct HTTP with smart retries & backoff
-        let http = await httpFetch(url, this.startOrigin, this.opts.userAgent, false, this.opts.subdomainMode, false, this.abortController.signal);
+        let http = await this.fetchDocument(url);
         let retries = 0;
         const maxRetries = this.opts.maxRetries ?? 2;
         while (retries < maxRetries && ![401,403,429].includes(http.status) && !detectChallenge(http.html, http.status) &&
@@ -316,7 +331,7 @@ export class CrawlEngine {
             await sleep(backoffMs, undefined, { signal: this.abortController.signal }).catch(() => undefined);
             if (this.stopped)
                 return;
-            http = await httpFetch(url, this.startOrigin, this.opts.userAgent, false, this.opts.subdomainMode, false, this.abortController.signal);
+            http = await this.fetchDocument(url);
         }
         if (this.stopped)
             return;
@@ -325,7 +340,7 @@ export class CrawlEngine {
         let final = http;
         let method = http.status !== null ? 'http' : 'none';
         // 2-4. Browser fallback
-        if (hv.fallback === "js_shell" && !detectChallenge(http.html, http.status)) {
+        if (!this.#authorization && hv.fallback === "js_shell" && !detectChallenge(http.html, http.status)) {
             fallbackReason = hv.fallback;
             let b = await this.browserFetch(url, 'domcontentloaded');
             if (b) {
@@ -422,6 +437,10 @@ export class CrawlEngine {
         page.errorCode = resolveErrorCode(status, outcome, error);
         if (final.html !== null && (status ?? 0) < 400 && final.status !== null && !final.crossOriginRedirect) {
             const document = load(final.html);
+            if (this.opts.reviewPages) {
+                page.accessibility = reviewMarkup(document);
+                page.proofread = checkCopy(document);
+            }
             const ex = extractPage(final.html, final.finalUrl, this.startOrigin, this.opts.subdomainMode, document);
             const assets = extractAssets(final.html, final.finalUrl, this.startOrigin, this.opts.subdomainMode, document);
             if (this.opts.customRules?.length)
@@ -446,7 +465,7 @@ export class CrawlEngine {
                 documents: assets.counters.totalDocuments,
                 forms: assets.counters.totalForms,
             };
-            page.contentHash = computeContentHash((page.title ?? '') + ' ' + page.h1.join(' ') + ' ' + (page.description ?? '') + ' ' + page.wordCount);
+            page.contentHash = computeContentHash(main.textContent);
             if (this.opts.enableExtractionQuality) {
                 page.quality = computeExtractionQuality(final.html, ex.wordCount, main.wordCount, Boolean(page.title), Boolean(page.description), page.h1.length > 0);
             }

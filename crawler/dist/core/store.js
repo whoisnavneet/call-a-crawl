@@ -698,7 +698,8 @@ export class Store {
             }
             else {
                 const statusChanged = bp.statusCode !== tp.statusCode;
-                const contentChanged = bp.title !== tp.title || bp.wordCount !== tp.wordCount;
+                const contentChanged = bp.title !== tp.title || bp.wordCount !== tp.wordCount
+                    || (typeof bp.markdown === 'string' && typeof tp.markdown === 'string' && bp.markdown !== tp.markdown);
                 if (statusChanged) {
                     statusChangedCount++;
                     pagesDiff.push({

@@ -224,6 +224,13 @@
   pre.log { margin: 0; max-height: 220px; overflow: auto; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; background: var(--bg); padding: 12px; border-radius: 8px; border: 1px solid var(--line); }
   .warn { color: var(--warn); } .err { color: var(--bad); }
   .att { font: 12px ui-monospace, Consolas, monospace; color: var(--mute); }
+  .extract-options { margin-top:16px; padding:12px 0 0; border-top:1px solid var(--line) }
+  body.team .local-basic {display:none!important}
+  .extract-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:10px; margin:12px 0 }
+  .extract-grid label { display:flex;align-items:center;gap:7px;margin:0 }
+  .extract-options summary { cursor:pointer;font-weight:600 }
+  .extract-options textarea { width:100%;min-height:58px }
+  #segment-output { max-height:250px; overflow:auto; margin-top:8px }
   #msg, #scrape-msg { color: var(--bad); min-height: 18px; font-size: 12px; font-weight: 500; }
   .card-title { font-size: 14px; font-weight: 700; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
   .subtle { color: var(--mute); font-size: 12px; font-weight: normal; }
@@ -628,6 +635,12 @@ main>* { min-width:0; }
       <div style="display:grid;gap:10px;margin-top:10px">
         <label style="grid-auto-flow:column;align-items:center;gap:6px;width:fit-content" data-tooltip="Calculate heuristic text-to-HTML, link density, noise ratio, and structure scores for AI/ML dataset readiness">
           <input type="checkbox" id="enableExtractionQuality"> Compute extraction quality metrics
+        </label>
+        <label style="grid-auto-flow:column;align-items:center;gap:6px;width:fit-content">
+          <input type="checkbox" id="review-pages"> Check accessibility, common English typos and repeated words
+        </label>
+        <label style="grid-auto-flow:column;align-items:center;gap:6px;width:fit-content" class="local-basic">
+          <input type="checkbox" id="use-basic-auth"> Use configured HTTPS Basic profile (personal mode only)
         </label>
         <label data-tooltip="Paste extra URLs from sitemaps, CSV, or access logs to enqueue at depth 0 (must be same origin)">
           Seed URLs (one per line)<textarea id="seeds" placeholder="https://example.com/blog&#10;https://example.com/pricing"></textarea>
@@ -1099,6 +1112,16 @@ main>* { min-width:0; }
           <button class="btn-sm" id="btn-export-audit-xlsx">Export all Excel</button>
         </div>
       </div>
+      <details style="margin:0 0 16px">
+        <summary>Segments &amp; Data Studio export</summary>
+        <div class="row" style="margin-top:10px">
+          <label>Group by<select id="segment-group"><option value="directory">First path segment</option><option value="hostname">Host</option><option value="status">HTTP status</option><option value="outcome">Outcome</option><option value="depth">Depth</option></select></label>
+          <label style="flex:1">Filter URLs and Markdown<input id="segment-search" maxlength="256" placeholder="Contains text"></label>
+          <button class="btn-sm" id="segment-show">Show segments</button>
+          <button class="btn-sm" id="segment-export">Download CSV</button>
+        </div>
+        <div id="segment-output" aria-live="polite"></div>
+      </details>
       <div class="seo-grid">
         <section class="seo-panel">
           <h3>Overall health</h3>
@@ -1332,6 +1355,21 @@ main>* { min-width:0; }
       <button class="primary" id="btn-run-scrape">Extract Page</button>
       <button id="btn-run-map">Map Domain URLs</button>
     </div>
+    <details class="extract-options" id="extract-options">
+      <summary>Choose output formats</summary>
+      <div class="extract-grid" id="extract-fields"></div>
+      <div class="row">
+        <label style="flex:1">CSS rules (JSON array)<textarea id="extract-rules" placeholder='[{"name":"price","selector":".price"}]'></textarea></label>
+        <label style="flex:1">XPath (one per line)<textarea id="extract-paths" placeholder="//main/h1"></textarea></label>
+        <label style="flex:1">Network paths (one per line)<textarea id="extract-network" placeholder="/catalog.json"></textarea></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label>Screenshot<select id="shot-mode"><option value="viewport">Viewport</option><option value="full">Full page</option><option value="element">CSS element</option></select></label>
+        <label>Element selector<input id="shot-target" placeholder="main"></label>
+        <label>Image format<select id="shot-type"><option value="png">PNG</option><option value="jpeg">JPEG</option></select></label>
+      </div>
+      <p class="subtle">CSS, XPath and network inputs enable their respective outputs. Screenshots, mobile checks, XPath and network capture require Chromium. Only capture sites you have permission to inspect.</p>
+    </details>
     <div id="scrape-msg" style="margin-top:8px"></div>
   </section>
 
@@ -1340,6 +1378,8 @@ main>* { min-width:0; }
       <span id="scrape-res-header">Scrape Results</span>
       <div class="row" style="align-items:center;gap:8px">
         <span class="subtle" id="scrape-res-metrics">0 words</span>
+        <button class="btn-sm" id="save-extraction">Download JSON</button>
+        <a class="btn-sm" id="save-screenshot" hidden>Save screenshot</a>
         <button class="btn-sm" id="btn-copy-markdown">Copy Markdown</button>
       </div>
     </div>
@@ -1349,8 +1389,10 @@ main>* { min-width:0; }
       <button class="sub-tab-btn" id="subtab-clean-html">Cleaned HTML</button>
       <button class="sub-tab-btn" id="subtab-raw-html">Raw HTML</button>
       <button class="sub-tab-btn" id="subtab-links">Extracted Links</button>
+      <button class="sub-tab-btn" id="subtab-extra" hidden>Additional results</button>
     </div>
 
+    <div id="subpane-extra" style="display:none"><img id="shot-preview" alt="Page capture" hidden style="max-width:100%;max-height:480px;object-fit:contain"><pre class="code-viewer" id="extra-result"></pre></div>
     <div id="subpane-raw-md"><pre class="code-viewer" id="scrape-raw-md"></pre></div>
     <div id="subpane-meta" style="display:none"><pre class="code-viewer" id="scrape-meta-json"></pre></div>
     <div id="subpane-clean-html" style="display:none"><pre class="code-viewer" id="scrape-clean-html"></pre></div>
@@ -2083,6 +2125,7 @@ function renderCrawlSpaces(crawls) {
 }
 
 window.switchActiveCrawl = async function(id) {
+  $('segment-output').replaceChildren();
   current = id;
   const sel = $('crawls');
   if (sel && sel.value !== id) sel.value = id;
@@ -2570,6 +2613,8 @@ $('start').addEventListener('click', async () => {
         respectRobots: $('robots').checked,
         subdomainMode: $('subdomainMode').value,
         maxRetries: +$('maxRetries').value,
+        reviewPages: $('review-pages').checked,
+        useBasicAuth: $('use-basic-auth').checked,
         enableExtractionQuality: Boolean($('enableExtractionQuality')?.checked),
         seedUrls: $('seeds').value,
         webhookUrl: $('crawlWebhookUrl')?.value.trim() || undefined,
@@ -2819,7 +2864,62 @@ $('btn-clear-history')?.addEventListener('click', async () => {
 });
 
 // Instant Extractor Handlers
-const subtabs = ['raw-md', 'meta', 'clean-html', 'raw-html', 'links'];
+const subtabs = ['raw-md', 'meta', 'clean-html', 'raw-html', 'links', 'extra'];
+const formatLabels = { markdown:'Markdown',metadata:'Metadata',html:'Clean HTML',rawHtml:'Raw HTML',links:'Links & text',
+  emails:'Emails', phoneNumbers:'International phones', images:'Image details', json:'Structured JSON',
+  product:'Product', branding:'Branding', accessibility:'Accessibility', proofread:'Spelling & repetition',
+  rawBase64:'Raw Base64', screenshot:'Screenshot', mobile:'Mobile usability' };
+for (const [key, caption] of Object.entries(formatLabels)) {
+  const label = document.createElement('label');
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.value = key;
+  input.checked = ['markdown','metadata','html','rawHtml','links'].includes(key);
+  label.append(input,caption);
+  $('extract-fields').append(label);
+}
+function selectedFormats() {
+  const formats = [...$('extract-fields').querySelectorAll('input:checked')].map(({value}) => {
+    if (value === 'links') return {type:value,includeText:true};
+    if (value === 'images') return {type:value,detailed:true};
+    if (value === 'screenshot') return {type:value,format:$('shot-type').value,
+      fullPage:$('shot-mode').value === 'full',
+      selector:$('shot-mode').value === 'element' ? $('shot-target').value.trim() : undefined};
+    return value;
+  });
+  const lines = id => $(id).value.split('\n').map(v => v.trim()).filter(Boolean);
+  const rules = $('extract-rules').value.trim();
+  if (rules) formats.push({type:'parse',rules:JSON.parse(rules)});
+  if (lines('extract-paths').length) formats.push({type:'xpath',expressions:lines('extract-paths')});
+  if (lines('extract-network').length) formats.push({type:'network',urls:lines('extract-network')});
+  if (!formats.length) throw new Error('Choose at least one output format.');
+  return formats;
+}
+function prepareResults(data) {
+  latestScrapeData = data;
+  const { markdown, metadata, html, rawHtml, links, linksWithText, screenshot, ...extra } = data;
+  const preview = $('shot-preview'), save = $('save-screenshot');
+  save.hidden = preview.hidden = !screenshot;
+  preview.removeAttribute('src');
+  save.removeAttribute('href');
+  if (screenshot) {
+    preview.src = save.href = screenshot;
+    save.download = screenshot.startsWith('data:image/jpeg') ? 'capture.jpg' : 'capture.png';
+  }
+  $('extra-result').textContent = Object.keys(extra).length ? JSON.stringify(extra,null,2) : '';
+  $('btn-copy-markdown').hidden = !markdown;
+  const available = [markdown,metadata,html,rawHtml,links,screenshot || $('extra-result').textContent || undefined];
+  subtabs.forEach((t,i) => { $('subtab-'+t).style.display = available[i] === undefined ? 'none' : ''; });
+  $('subtab-extra').hidden = available[5] === undefined;
+  switchSubtab(available[5] ? 'extra' : subtabs[available.findIndex(v => v !== undefined)]);
+}
+$('save-extraction').onclick = () => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(latestScrapeData,null,2)],{type:'application/json'}));
+  link.download = 'extraction.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href),30000);
+};
 function switchSubtab(name) {
   subtabs.forEach((t) => {
     const btn = $('subtab-' + t), pane = $('subpane-' + t);
@@ -2847,7 +2947,7 @@ $('btn-run-scrape')?.addEventListener('click', async () => {
   try {
     const payload = {
       url,
-      formats: ['markdown', 'html', 'rawHtml', 'links', 'metadata'],
+      formats: selectedFormats(),
       onlyMainContent: $('scrape-main-content').checked,
       forceBrowser: $('scrape-force-browser').checked,
       waitForSelector: $('scrape-selector').value.trim() || undefined,
@@ -2861,23 +2961,23 @@ $('btn-run-scrape')?.addEventListener('click', async () => {
 
     if (!res.success) throw new Error(res.error || 'Scrape failed');
 
-    latestScrapeData = res.data;
+    prepareResults(res.data);
     const md = res.data.markdown || '';
     const words = md.trim().split(/\s+/).filter(Boolean).length;
     const tokens = Math.round(words * 1.33);
 
     $('scrape-res-header').textContent = `Extraction: ${res.data.metadata?.title || url}`;
-    $('scrape-res-metrics').textContent = `${words} words · ~${tokens} tokens · Status: ${res.data.metadata?.statusCode ?? 200}`;
+    $('scrape-res-metrics').textContent = md ? words + ' words · ~' + tokens + ' tokens' : Object.keys(res.data).length + ' outputs';
     $('scrape-raw-md').textContent = md;
     $('scrape-meta-json').textContent = JSON.stringify(res.data.metadata || {}, null, 2);
     $('scrape-clean-html').textContent = res.data.html || '';
     $('scrape-raw-html').textContent = res.data.rawHtml || '';
     const links = res.data.links || [];
     $('scrape-links-count').textContent = `${links.length} discovered links:`;
-    $('scrape-links-list').textContent = links.join('\n');
+    $('scrape-links-list').textContent = res.data.linksWithText ? res.data.linksWithText.map(l => l.text + '  ' + l.url).join('\n') : links.join('\n');
 
     $('scrape-result-panel').style.display = 'block';
-    switchSubtab('raw-md');
+
   } catch (err) {
     sayScrape(err.message);
   } finally {
@@ -2920,6 +3020,7 @@ $('btn-run-map')?.addEventListener('click', async () => {
     $('scrape-links-list').textContent = links.join('\n');
 
     $('scrape-result-panel').style.display = 'block';
+    prepareResults({links,markdown:$('scrape-raw-md').textContent,metadata:{rootUrl:url,totalUrls:links.length}});
     switchSubtab('links');
   } catch (err) {
     sayScrape(err.message);
@@ -3305,6 +3406,34 @@ $('input-audit-search')?.addEventListener('input', (e) => {
   renderAuditFindings();
 });
 
+function segmentUrl() {
+  return '/crawls/' + encodeURIComponent(current) + '/segments?' + new URLSearchParams({
+    group:$('segment-group').value, search:$('segment-search').value.trim()
+  });
+}
+$('segment-export').onclick = () => { if (current) location.href = '/api' + segmentUrl() + '&format=csv'; };
+$('segment-show').onclick = async () => {
+  const output = $('segment-output');
+  if (!current) { output.textContent = 'Select a crawl first.'; return; }
+  const path = segmentUrl();
+  output.textContent = 'Loading…';
+  try {
+    const {segments} = await api(path);
+    if (path !== segmentUrl()) return;
+    if (!segments.length) { output.textContent = 'No matching pages.'; return; }
+    const table = document.createElement('table');
+    const columns = ['segment','pages','successful','httpErrors','words','totalMs'];
+    const header = table.createTHead().insertRow();
+    for (const title of ['Segment','Pages','Success','HTTP errors','Words','Total ms']) header.insertCell().textContent = title;
+    const body = table.createTBody();
+    for (const item of segments.slice(0,100)) {
+      const row = body.insertRow();
+      for (const key of columns) row.insertCell().textContent = item[key];
+    }
+    output.replaceChildren(table);
+    if (segments.length > 100) output.append('First 100 segments shown. Download CSV for all rows.');
+  } catch (e) { output.textContent = e.message; }
+};
 $('btn-export-audit-csv')?.addEventListener('click', () => { if (current) window.location.href = '/api/crawls/' + current + '/export?format=audit-csv'; });
 $('btn-export-audit-xlsx')?.addEventListener('click', () => { if (current) window.location.href = '/api/crawls/' + current + '/export?format=audit-xlsx'; });
 

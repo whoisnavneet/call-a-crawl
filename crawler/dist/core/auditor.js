@@ -21,6 +21,18 @@ export function runTechnicalAudit(store, crawlId) {
     for (const p of pages) {
         const status = p.statusCode ?? 0;
         const isSuccess = status >= 200 && status < 300;
+        if (isSuccess && Array.isArray(p.accessibility) && p.accessibility.length)
+            findings.push({ crawlId, targetUrl: p.url, issueId: 'REVIEW_ACCESSIBILITY',
+                category: 'accessibility', severity: 'low', confidence: 0.7,
+                evidence: { checks: p.accessibility },
+                recommendation: 'Review labels, headings, language and alternative text. Check the page manually.',
+                createdAt: now });
+        if (isSuccess && Array.isArray(p.proofread) && p.proofread.length)
+            findings.push({ crawlId, targetUrl: p.url, issueId: 'REVIEW_COPY',
+                category: 'content', severity: 'low', confidence: 0.7,
+                evidence: { count: p.proofread.length, examples: p.proofread.slice(0, 5) },
+                recommendation: 'Check possible spelling mistakes and repeated words in context.',
+                createdAt: now });
         // Rule: Broken Page (4xx)
         if (status >= 400 && status < 500) {
             findings.push({
