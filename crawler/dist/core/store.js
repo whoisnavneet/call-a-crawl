@@ -169,6 +169,7 @@ export class Store {
             return r;
         }
         catch (e) {
+            this.queueCounts.clear(); // Discard counts updated by uncommitted inserts.
             this.db.exec('ROLLBACK');
             throw e;
         }
@@ -304,6 +305,19 @@ export class Store {
             return true;
         }
         return false;
+    }
+    enqueueMany(crawlId, urls, depth, maxPages, allowed) {
+        const before = this.getQueueCount(crawlId);
+        if (before >= maxPages) return 0;
+        return this.transaction(() => {
+            let added = 0;
+            for (const url of urls) {
+                if (allowed && !allowed(url)) continue;
+                if (this.enqueue(crawlId, url, depth, maxPages)) added++;
+                if (before + added >= maxPages) break;
+            }
+            return added;
+        });
     }
     claim(crawlId) {
         const r = this.one(`SELECT seq, url, depth FROM queue WHERE crawl_id=? AND status='pending' ORDER BY depth, seq LIMIT 1`, crawlId);

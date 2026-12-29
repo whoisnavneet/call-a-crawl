@@ -45,9 +45,9 @@ function countWords(str) {
  * Extracts the pure semantic body of a page, stripping headers, footers,
  * navbars, ads, cookie banners, and converting it to clean LLM-ready Markdown.
  */
-export function extractMainContent(html, pageUrl) {
-    const metadata = extractStructuredMetadata(html, pageUrl);
-    const $ = cheerio.load(html);
+export function extractMainContent(html, pageUrl, document) {
+    const $ = document ?? cheerio.load(html);
+    const metadata = extractStructuredMetadata(html, pageUrl, $);
     // Remove obvious noise across the whole document
     $(NOISE_SELECTORS.join(', ')).remove();
     // Candidate selection

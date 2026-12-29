@@ -4,8 +4,8 @@ import { normalizeUrl } from './url.js';
  * Extracts comprehensive structured metadata from HTML, including OpenGraph,
  * Twitter Cards, article attributes, and parsed JSON-LD schemas.
  */
-export function extractStructuredMetadata(html, pageUrl) {
-    const $ = cheerio.load(html);
+export function extractStructuredMetadata(html, pageUrl, document) {
+    const $ = document ?? cheerio.load(html);
     const title = $('head > title').first().text().trim() ||
         $('title').first().text().trim() ||
         $('meta[property="og:title" i]').attr('content')?.trim() ||

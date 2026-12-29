@@ -779,6 +779,7 @@ main>* { min-width:0; }
         </a>
       </div>
       <div class="row" style="align-items:center;gap:8px">
+        <button class="primary" id="download-all-assets" title="Fetch unique assets across all pages of the selected crawl, regardless of filters">Download all assets (ZIP)</button>
         <!-- Unified Hover Export Menu -->
         <div class="export-dropdown-wrap" id="export-dropdown-wrap">
           <button class="primary export-dropdown-btn" id="btn-export-dropdown" data-tooltip="Download crawl data, SEO audit findings, visual graphs, and reports in industry-standard formats">
@@ -1171,7 +1172,6 @@ main>* { min-width:0; }
             <option value="upload">Upload to database</option>
             <option value="both">Download + upload to database</option>
           </select></label>
-          <button class="btn-sm" id="download-all-assets" title="All pages of this crawl, regardless of filters">Download all (ZIP)</button>
           <button class="btn-sm" id="btn-export-assets-csv">Export CSV</button>
           <button class="btn-sm" id="btn-export-assets-xlsx">Export Excel</button>
         </div>
@@ -3018,7 +3018,7 @@ $('download-all-assets').addEventListener('click', async event => {
   const button = event.currentTarget;
   const crawlId = current;
   if (!crawlId) return alert('Select a crawl first.');
-  if (!confirm('Download all unique assets from crawl ' + crawlId + ' across all pages, ignoring filters? This fetches files again from their sources. Check manifest.json for skipped files.')) return;
+  const label = button.textContent;
   button.disabled = true;
   button.textContent = 'Preparing ZIP…';
   try {
@@ -3027,7 +3027,7 @@ $('download-all-assets').addEventListener('click', async event => {
     });
     if (!response.ok) throw new Error((await response.json()).error);
     const link = document.createElement('a');
-    link.download = 'crawl-assets.zip';
+    link.download = 'crawl-' + crawlId + '-assets.zip';
     link.href = URL.createObjectURL(await response.blob());
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
@@ -3035,7 +3035,7 @@ $('download-all-assets').addEventListener('click', async event => {
     alert(err.message || 'Archive download failed');
   } finally {
     button.disabled = false;
-    button.textContent = 'Download all (ZIP)';
+    button.textContent = label;
   }
 });
 function assetLabel() {
