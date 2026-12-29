@@ -1,3 +1,4 @@
+import { load } from 'cheerio';
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { extractAssets } from './assets.js';
@@ -162,13 +163,10 @@ export class CrawlEngine {
                     break;
                 try {
                     const urls = await fetchAndParseSitemap(smUrl, this.startOrigin, this.opts.userAgent);
-                    for (const u of urls) {
-                        if (this.opts.respectRobots && !robots.allowed(u))
-                            continue;
-                        if (this.store.enqueue(this.id, u, 1, this.opts.maxPages)) {
-                            total++;
-                        }
-                    }
+                    total += this.store.enqueueMany(this.id, urls, 1, this.opts.maxPages,
+                        this.opts.respectRobots ? url => robots.allowed(url) : undefined);
+                    if (this.store.getQueueCount(this.id) >= this.opts.maxPages)
+                        break;
                 }
                 catch {
                     // best effort
@@ -423,9 +421,13 @@ export class CrawlEngine {
         page.redirectChain = final.redirectChain ?? [];
         page.errorCode = resolveErrorCode(status, outcome, error);
         if (final.html !== null && (status ?? 0) < 400 && final.status !== null && !final.crossOriginRedirect) {
-            const ex = extractPage(final.html, final.finalUrl, this.startOrigin, this.opts.subdomainMode);
-            const assets = extractAssets(final.html, final.finalUrl, this.startOrigin, this.opts.subdomainMode);
-            const main = extractMainContent(final.html, final.finalUrl);
+            const document = load(final.html);
+            const ex = extractPage(final.html, final.finalUrl, this.startOrigin, this.opts.subdomainMode, document);
+            const assets = extractAssets(final.html, final.finalUrl, this.startOrigin, this.opts.subdomainMode, document);
+            if (this.opts.customRules?.length)
+                page.customFields = extractCustomFields(final.html, this.opts.customRules, document);
+            // Readability removes navigation and scripts. Give it the document last.
+            const main = extractMainContent(final.html, final.finalUrl, document);
             page.title = ex.title || main.title;
             page.description = ex.description || main.metadata.description;
             page.canonical = ex.canonical || main.metadata.canonical;
@@ -445,9 +447,6 @@ export class CrawlEngine {
                 forms: assets.counters.totalForms,
             };
             page.contentHash = computeContentHash((page.title ?? '') + ' ' + page.h1.join(' ') + ' ' + (page.description ?? '') + ' ' + page.wordCount);
-            if (this.opts.customRules && this.opts.customRules.length > 0) {
-                page.customFields = extractCustomFields(final.html, this.opts.customRules);
-            }
             if (this.opts.enableExtractionQuality) {
                 page.quality = computeExtractionQuality(final.html, ex.wordCount, main.wordCount, Boolean(page.title), Boolean(page.description), page.h1.length > 0);
             }
@@ -462,12 +461,12 @@ export class CrawlEngine {
                     injectedLinksCount: Math.max(0, page.internalLinks - rawEx.internalLinks.length),
                 };
             }
-            this.store.addDetailedLinks(this.id, url, assets.detailedLinks);
-            this.store.saveAssets(this.id, url, assets);
-            if (depth < this.opts.maxDepth) {
-                for (const link of ex.internalLinks)
-                    this.store.enqueue(this.id, link, depth + 1, this.opts.maxPages);
-            }
+            this.store.transaction(() => {
+                this.store.addDetailedLinks(this.id, url, assets.detailedLinks);
+                this.store.saveAssets(this.id, url, assets);
+                if (depth < this.opts.maxDepth)
+                    this.store.enqueueMany(this.id, ex.internalLinks, depth + 1, this.opts.maxPages);
+            });
         }
         page.durationMs = Date.now() - t0;
         this.store.savePage(this.id, page);

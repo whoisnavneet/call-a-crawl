@@ -13,8 +13,8 @@ function bodyText($) {
     });
     return body.text();
 }
-export function extractPage(html, finalUrl, startOrigin, subdomainMode = 'apex_www') {
-    const $ = cheerio.load(html);
+export function extractPage(html, finalUrl, startOrigin, subdomainMode = 'apex_www', document) {
+    const $ = document ?? cheerio.load(html);
     const title = $('head > title').first().text().trim() || $('title').first().text().trim() || null;
     const description = $('meta[name="description" i]').attr('content')?.trim() || null;
     const canonicalHref = $('link[rel="canonical" i]').attr('href')?.trim();
@@ -115,11 +115,11 @@ export function computeExtractionQuality(html, wordCount, mainWords, hasTitle, h
  * Stage 11: Evaluates user-defined custom extraction rules (CSS/XPath/Attribute/Regex)
  * against HTML document and returns structured custom field mapping.
  */
-export function extractCustomFields(html, rules) {
+export function extractCustomFields(html, rules, document) {
     const result = {};
     if (!html || !rules || rules.length === 0)
         return result;
-    const $ = cheerio.load(html);
+    const $ = document ?? cheerio.load(html);
     for (const rule of rules) {
         if (!rule.name || !rule.selector)
             continue;

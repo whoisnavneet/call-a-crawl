@@ -14,8 +14,8 @@ function parseDimension(val) {
     const num = parseInt(val, 10);
     return Number.isFinite(num) && num > 0 ? num : null;
 }
-export function extractAssets(html, finalUrl, startOrigin, subdomainMode = 'apex_www') {
-    const $ = cheerio.load(html);
+export function extractAssets(html, finalUrl, startOrigin, subdomainMode = 'apex_www', document) {
+    const $ = document ?? cheerio.load(html);
     const images = [];
     const seenImageUrls = new Set();
     $('img').each((_, el) => {

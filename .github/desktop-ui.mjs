@@ -23,6 +23,19 @@ try{
  await page.getByText(/Page Extractor & Domain Mapper/).waitFor();
  await page.click('#tab-admin');
  await page.click('#tab-workspace');
+ await page.evaluate(() => { current = 'zip-fixture'; });
+ await page.route('**/api/crawls/zip-fixture/assets/download-all',route =>
+   route.fulfill({contentType:'application/zip',body:Buffer.from('504b0506'+'00'.repeat(18),'hex')}));
+ const [download, request]=await Promise.all([
+   page.waitForEvent('download'),
+   page.waitForRequest(r=>r.url().endsWith('/zip-fixture/assets/download-all')),
+   page.getByRole('button',{name:'Download all assets (ZIP)'}).click()
+ ]);
+ assert.equal(request.method(),'POST');
+ assert.equal(request.headers()['x-call-a-crawl'],'download');
+ assert.equal(download.suggestedFilename(),'crawl-zip-fixture-assets.zip');
+ assert.equal(await download.failure(),null);
+ await page.evaluate(() => { current = null; });
  await page.click('#wstab-logs');
  await page.waitForSelector('#wspane-logs');
  await page.waitForSelector('#wspane-network');
