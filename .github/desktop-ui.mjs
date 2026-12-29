@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import { PlaywrightFetcher } from '../crawler/dist/core/fetchers.js';
 import {chromium} from '../crawler/node_modules/playwright/index.mjs';
 import {spawn} from 'node:child_process';
 import {setTimeout as wait} from 'node:timers/promises';
@@ -21,6 +23,21 @@ try{
  await page.click('#btn-add-custom-rule');
  await page.click('#tab-scraper');
  await page.getByText(/Page Extractor & Domain Mapper/).waitFor();
+ await page.click('#extract-options summary');
+ await page.check('#extract-fields input[value="emails"]');
+ await page.fill('#scrape-url','https://example.org/');
+ await page.route('**/api/scrape',route=>route.fulfill({json:{success:true,data:{
+   emails:['person@example.org'],markdown:'Fixture',links:[],linksWithText:[]
+ }}}));
+ const [extraction]=await Promise.all([
+   page.waitForRequest(r=>r.url().endsWith('/api/scrape')),
+   page.click('#btn-run-scrape')
+ ]);
+ assert.ok(extraction.postDataJSON().formats.includes('emails'));
+ await page.waitForSelector('#extra-result');
+ assert.match(await page.innerText('#extra-result'),/person@example.org/);
+ const [json]=await Promise.all([page.waitForEvent('download'),page.click('#save-extraction')]);
+ assert.equal(json.suggestedFilename(),'extraction.json');
  await page.click('#tab-admin');
  await page.click('#tab-workspace');
  await page.evaluate(() => { current = 'zip-fixture'; });
@@ -45,6 +62,31 @@ try{
  await page.click('#wstab-assets');
  await page.waitForSelector('#wspane-assets');
  assert.deepEqual(errors,[]);
+ const fixture=createServer((req,res)=>{
+   if(req.url==='/items.json') {
+     res.setHeader('Content-Type','application/json');
+     res.end('{"count":2}');
+   } else {
+     res.setHeader('Content-Type','text/html');
+     res.end('<meta name="viewport" content="width=device-width"><main><h1>Capture</h1><p>'+
+       'fixture '.repeat(50)+'</p></main><script>fetch("/items.json").then(r=>r.json()).then(()=>document.body.id="ready")</script>');
+   }
+ });
+ await new Promise(ok=>fixture.listen(0,'127.0.0.1',ok));
+ try {
+   const base='http://127.0.0.1:'+fixture.address().port;
+   const fetcher=new PlaywrightFetcher('Fixture',base);
+   fetcher.launch=async()=>browser;
+   const capture=await fetcher.fetch(base+'/', 'domcontentloaded',{
+     screenshot:{selector:'main',format:'png'},mobile:true,expressions:['//h1'],waitForSelector:'#ready',
+     urls:new Set([base+'/items.json'])
+   });
+   assert.ifError(capture.error);
+   assert.ok(capture.screenshot.startsWith('data:image/png;base64,iVBOR'));
+   assert.equal(capture.inspection.mobile.width,390);
+   assert.deepEqual(capture.inspection.xpath[0].values,['Capture']);
+   assert.equal(capture.inspection.network[0].body,'{"count":2}');
+ } finally { fixture.close(); }
 }finally{app.kill();await browser.close()}
 
 // Exercise first-run server setup and the member invitation flow in real browsers.

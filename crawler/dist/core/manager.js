@@ -29,7 +29,7 @@ export class CrawlManager {
         if (process.memoryUsage().rss >= LIMITS.memoryBudgetMb * 1024 * 1024)
             throw new Error('RAM budget reached. Wait for running jobs to finish or increase the budget.');
     }
-    async start(input, seedUrls = []) {
+    async start(input, seedUrls = [], useBasicAuth = false) {
         this.checkBudget();
         const startUrl = normalizeUrl(String(input.startUrl ?? '').trim());
         if (!startUrl)
@@ -47,6 +47,7 @@ export class CrawlManager {
             subdomainMode: input.subdomainMode ?? 'apex_www',
             maxRetries: clamp(input.maxRetries ?? 2, 2, 0, 5),
             allowPrivateNetwork: this.allowPrivate,
+            reviewPages: input.reviewPages === true,
             enableExtractionQuality: Boolean(input.enableExtractionQuality),
             minJitterMs: typeof input.minJitterMs === 'number' ? Math.max(0, input.minJitterMs) : 1,
             maxJitterMs: typeof input.maxJitterMs === 'number' ? Math.max(1, input.maxJitterMs) : 100,
@@ -54,6 +55,21 @@ export class CrawlManager {
             customRules: Array.isArray(input.customRules) ? input.customRules : undefined,
             webhookUrl: input.webhookUrl ? String(input.webhookUrl).trim() : undefined,
         };
+        let authorization;
+        if (useBasicAuth) {
+            const origin = new URL(startUrl).origin;
+            const credentials = process.env.CAC_BASIC_AUTH;
+            if (!origin.startsWith('https://') || process.env.CAC_BASIC_ORIGIN !== origin
+                || !credentials || !/^[^:\r\n]+:[^\r\n]+$/.test(credentials))
+                throw new Error('Configure an exact HTTPS CAC_BASIC_ORIGIN and CAC_BASIC_AUTH for this site first');
+            // Secrets stay out of options, saved jobs, schedules and imported bundles.
+            authorization = 'Basic ' + Buffer.from(credentials).toString('base64');
+            options.authenticated = true;
+            options.subdomainMode = 'exact';
+            options.respectRobots = true;
+            options.maxRetries = 0;
+            delete options.webhookUrl;
+        }
         const id = randomUUID();
         this.store.createCrawl(id, options);
         this.store.enqueue(id, startUrl, 0, options.maxPages);
@@ -67,10 +83,10 @@ export class CrawlManager {
         }
         if (skipped)
             this.store.log(id, 'warn', `${skipped} imported URL(s) ignored (invalid or different origin)`);
-        this.launch(id);
+        this.launch(id, authorization);
         return id;
     }
-    launch(id) {
+    launch(id, authorization) {
         const crawl = this.store.getCrawl(id);
         if (!crawl)
             throw new Error('Crawl not found');
@@ -78,7 +94,7 @@ export class CrawlManager {
             throw new Error('Crawl is already running');
         this.store.resetActive(id);
         this.store.setState(id, 'running');
-        const engine = new CrawlEngine(this.store, id, crawl.options, this.makeBrowser);
+        const engine = new CrawlEngine(this.store, id, crawl.options, this.makeBrowser, authorization);
         const done = engine
             .run()
             .then((state) => {
@@ -96,6 +112,7 @@ export class CrawlManager {
         this.running.set(id, { engine, done });
     }
     async notifyWebhook(id, state, options, error) {
+        if (options.authenticated) return;
         try {
             const raw = this.store.getSetting('webhookConfig', '');
             let config = null;
@@ -151,6 +168,7 @@ export class CrawlManager {
             throw new Error('Crawl is already running');
         if (crawl.state === 'completed')
             throw new Error('Crawl already completed');
+        if (crawl.options.authenticated) throw new Error('Start a new authenticated crawl to use the local profile');
         // Imported bundles are untrusted input: re-check the target before crawling.
         if (!this.allowPrivate)
             await assertPublicTarget(crawl.options.startUrl);

@@ -1,17 +1,18 @@
+import { captureNetwork, inspectLayout } from './browser-inspection.js';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mkdirSync } from 'node:fs';
 import { LIMITS } from './types.js';
-import { isAllowedScope } from './url.js';
+import { assertPublicTarget, isAllowedScope } from './url.js';
 const BROWSER_CACHE_DIR = join(tmpdir(), 'call-a-crawl-cache');
 const MAX_REDIRECTS = 10;
 const HTTP_TIMEOUT_MS = 20_000;
 function isHtml(contentType) {
     return !contentType || /html|xml/i.test(contentType);
 }
-async function readCapped(res, cap) {
+async function readCapped(res, cap, strict) {
     if (!res.body)
-        return '';
+        return Buffer.alloc(0);
     const reader = res.body.getReader();
     const chunks = [];
     let total = 0;
@@ -23,21 +24,25 @@ async function readCapped(res, cap) {
         if (total > cap) {
             chunks.push(value.subarray(0, value.byteLength - (total - cap)));
             await reader.cancel().catch(() => undefined);
+            if (strict) throw new Error('Response exceeds 4 MiB raw limit');
             break;
         }
         chunks.push(value);
     }
-    return new TextDecoder('utf-8').decode(Buffer.concat(chunks));
+    return Buffer.concat(chunks);
 }
 /** Direct HTTP fetch. Follows redirects manually with scope check and redirect chain recording. */
 export async function httpFetch(url, startOrigin, userAgent, 
 /** Read the body whatever the content type (used for robots.txt, which is text/plain). */
-forceText = false, subdomainMode = 'apex_www', allowCrossOriginRedirect = false, externalSignal, extraHeaders) {
+forceText = false, subdomainMode = 'apex_www', allowCrossOriginRedirect = false, externalSignal, extraHeaders, policy = {}) {
     const t0 = Date.now();
     let current = url;
     const redirectChain = [];
     try {
         for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+            if (policy.origin && new URL(current).origin !== policy.origin)
+                throw new Error('Redirect outside allowed origin');
+            if (policy.publicOnly) await assertPublicTarget(current);
             if (externalSignal?.aborted) {
                 return {
                     status: null,
@@ -84,10 +89,12 @@ forceText = false, subdomainMode = 'apex_www', allowCrossOriginRedirect = false,
                 continue;
             }
             const contentType = res.headers.get('content-type');
-            const html = forceText || isHtml(contentType) ? await readCapped(res, LIMITS.maxBodyBytes) : null;
-            if (html === null)
+            const decode = forceText || isHtml(contentType);
+            const body = decode || policy.raw ? await readCapped(res, LIMITS.maxBodyBytes, policy.raw) : null;
+            const html = decode ? new TextDecoder().decode(body) : null;
+            if (body === null)
                 await res.body?.cancel().catch(() => undefined);
-            return { status: res.status, finalUrl: current, contentType, html, redirectChain, durationMs: Date.now() - t0 };
+            return { status: res.status, finalUrl: current, contentType, html, body: policy.raw ? body : undefined, redirectChain, durationMs: Date.now() - t0 };
             } finally {
                 clearTimeout(timer);
                 externalSignal?.removeEventListener('abort', onAbort);
@@ -147,6 +154,7 @@ export class PlaywrightFetcher {
             catch { }
             this.browserPromise = import('playwright').then(({ chromium }) => chromium.launch({
                 headless: true,
+                env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('CAC_BASIC_'))),
                 args: [
                     '--disable-dev-shm-usage',
                     '--no-sandbox',
@@ -177,20 +185,32 @@ export class PlaywrightFetcher {
                 unavailable: true,
             };
         }
+        const shot = options?.screenshot;
         const contextOptions = { userAgent: this.userAgent };
+        if (options?.publicOnly) contextOptions.serviceWorkers = 'block';
+        if (options?.mobile) Object.assign(contextOptions, {
+            viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1,
+        });
+        if (shot?.viewport) contextOptions.viewport = { width: shot.viewport.width, height: shot.viewport.height };
         const context = await browser.newContext(contextOptions);
         const redirectChain = [];
         try {
             const page = await context.newPage();
+            const network = options?.urls && captureNetwork(page, options.urls);
             page.on('response', (res) => {
                 const s = res.status();
                 if (s >= 300 && s < 400) {
                     redirectChain.push({ url: res.url(), status: s });
                 }
             });
-            await page.route('**/*', (route) => {
+            const router = options?.publicOnly ? context : page;
+            await router.route('**/*', async (route) => {
+                if (options?.publicOnly) {
+                    try { await assertPublicTarget(route.request().url()); }
+                    catch { return route.abort().catch(() => undefined); }
+                }
                 const type = route.request().resourceType();
-                if (type === 'image' || type === 'media' || type === 'font') {
+                if (type === 'media' || (!shot && !options?.mobile && (type === 'image' || type === 'font'))) {
                     route.abort().catch(() => undefined);
                 }
                 else {
@@ -234,11 +254,31 @@ export class PlaywrightFetcher {
                 };
             }
             const html = await page.content();
+            const inspection = await inspectLayout(page, options);
+            if (network) inspection.network = await network();
+            let screenshot;
+            if (shot && response?.ok()) {
+                const type = shot.format ?? 'png';
+                const capture = { type, quality: shot.quality, timeout: 10000,
+                    animations: shot.settleAnimations === false ? 'allow' : 'disabled' };
+                const element = shot.selector ? page.locator('css=' + shot.selector).first() : null;
+                const size = element ? await element.boundingBox({ timeout: 5000 })
+                    : shot.fullPage ? await page.evaluate(() => ({
+                        width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight,
+                    })) : page.viewportSize();
+                if (!size || size.width * size.height > 16000000 || Math.max(size.width, size.height) > 16000)
+                    throw new Error('Screenshot target unavailable or too large');
+                const bytes = element ? await element.screenshot(capture)
+                    : await page.screenshot({ ...capture, fullPage: shot.fullPage ?? false });
+                if (bytes.length > 8 * 1024 * 1024) throw new Error('Screenshot exceeds 8 MiB');
+                screenshot = 'data:image/' + type + ';base64,' + bytes.toString('base64');
+            }
             return {
                 status: response?.status() ?? null,
                 finalUrl,
                 contentType: (await response?.headerValue('content-type')) ?? 'text/html',
                 html,
+                screenshot, inspection,
                 redirectChain,
                 durationMs: Date.now() - t0,
                 hydration,

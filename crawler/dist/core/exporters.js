@@ -27,10 +27,10 @@ export const CSV_COLUMNS = [
     'attempts',
     'customFields',
 ];
-function csvCell(v) {
+export function csvCell(v) {
     let s = v === null || v === undefined ? '' : String(v);
     // Neutralise spreadsheet formula injection from crawled content.
-    if (/^[=+@\t\r]/.test(s))
+    if (typeof v === 'string' && /^(?:[\t\r\n]|\s*[=+@-])/.test(s))
         s = `'${s}`;
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }

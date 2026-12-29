@@ -1,3 +1,5 @@
+import { load } from 'cheerio';
+import { extractFormats, formatsFor } from './formats.js';
 import { httpFetch, PlaywrightFetcher } from './fetchers.js';
 import { extractPage, isLikelyJsShell, detectChallenge } from './extract.js';
 import { extractMainContent } from './readability.js';
@@ -12,83 +14,77 @@ const DEFAULT_USER_AGENT = 'Call-a-Crawl/0.9.3-beta.2 (Webline Cloud; +https://c
  * internal/external links, and rich structured metadata (JSON-LD, OpenGraph, Twitter).
  * Features autonomous adaptive HTTP-to-Playwright escalation.
  */
-export async function scrapeUrl(options) {
+export async function scrapeUrl(options, allowedOrigin) {
+    const fail = (error, statusCode) => ({ success: false, error, statusCode });
+    let formats;
+    try {
+        formats = formatsFor(options.formats);
+        const target = new URL(options.url);
+        if (target.username || target.password || (allowedOrigin && target.origin !== allowedOrigin))
+            return fail('Unsupported URL');
+    } catch (err) { return fail(err.message); }
     const norm = normalizeUrl(options.url);
     if (!norm) {
         return { success: false, error: 'Invalid URL provided' };
     }
-    const formats = options.formats ?? ['markdown', 'metadata'];
     const onlyMainContent = options.onlyMainContent ?? true;
     const userAgent = options.userAgent ?? DEFAULT_USER_AGENT;
     const origin = new URL(norm).origin;
     const subdomainMode = options.subdomainMode ?? 'all';
-    let html = null;
-    let finalUrl = norm;
-    let statusCode = null;
-    let errorMsg;
-    // 1. If forceBrowser is true, skip HTTP and use Playwright directly
-    if (options.forceBrowser) {
+    const screenshot = formats.get('screenshot');
+    const raw = formats.has('rawHtml') || formats.has('rawBase64');
+    const mobile = formats.has('mobile');
+    const expressions = formats.get('xpath')?.expressions;
+    const urls = new Set();
+    for (const rawUrl of formats.get('network')?.urls ?? []) {
+        if (!URL.canParse(rawUrl, norm)) return fail('Invalid network URL');
+        const target = new URL(rawUrl, norm);
+        if (target.origin !== origin || target.username || target.password || target.search || target.hash)
+            return fail('Network capture requires exact same-origin paths without queries');
+        urls.add(target.href);
+    }
+    const render = Boolean(options.forceBrowser || screenshot || mobile || expressions || urls.size);
+    if (allowedOrigin && render) return fail('Browser capture is available via REST only');
+    const needsDom = [...formats.keys()].some(k => !['rawHtml', 'rawBase64'].includes(k));
+    const data = {};
+    let http;
+    if (!render || raw) {
+        http = await httpFetch(norm, origin, userAgent, false, subdomainMode, true, undefined, undefined,
+            { raw, publicOnly: true, origin: allowedOrigin });
+        if (http.error) return fail(http.error);
+        if ([401, 403, 429].includes(http.status) || detectChallenge(http.html, http.status))
+            return fail('Access restricted or security challenge detected', http.status);
+        if (formats.has('rawHtml')) {
+            if (http.html === null) return fail('Response is not HTML');
+            data.rawHtml = http.html;
+        }
+        if (formats.has('rawBase64')) data.rawBase64 = http.body.toString('base64');
+        if (!needsDom) return { success: true, data };
+    }
+    let result = http;
+    if (render || (!allowedOrigin && http.status >= 200 && http.status < 300 && http.html && isLikelyJsShell(http.html))) {
         const pw = new PlaywrightFetcher(userAgent, origin, subdomainMode);
         try {
-            const res = await pw.fetch(norm, 'domcontentloaded', {
-                waitForSelector: options.waitForSelector,
-                waitForMs: options.waitForMs,
-                allowCrossOrigin: true,
+            const response = await pw.fetch(norm, 'domcontentloaded', {
+                waitForSelector: options.waitForSelector, waitForMs: options.waitForMs,
+                allowCrossOrigin: true, publicOnly: true, screenshot, mobile, expressions,
+                urls: urls.size ? urls : undefined,
             });
-            html = res.html;
-            finalUrl = res.finalUrl || norm;
-            statusCode = res.status;
-            if (res.error)
-                errorMsg = res.error;
-        }
-        finally {
-            await pw.close();
-        }
+            if (render || (response.html && !response.error)) result = response;
+        } finally { await pw.close(); }
     }
-    else {
-        // Try HTTP fetch first
-        const httpRes = await httpFetch(norm, origin, userAgent, false, subdomainMode, true);
-        html = httpRes.html;
-        finalUrl = httpRes.finalUrl || norm;
-        statusCode = httpRes.status;
-        // Check if we need to escalate to Playwright:
-        // - JS shell (e.g. React/Vue empty root)
-        // - Error or thin content
-        const needsFallback = statusCode >= 200 && statusCode < 300 && !detectChallenge(html, statusCode) && (!html || isLikelyJsShell(html));
-        if (needsFallback) {
-            const pw = new PlaywrightFetcher(userAgent, origin, subdomainMode);
-            try {
-                const pwRes = await pw.fetch(norm, 'domcontentloaded', {
-                    waitForSelector: options.waitForSelector,
-                    waitForMs: options.waitForMs,
-                    allowCrossOrigin: true,
-                });
-                if (pwRes.html && !pwRes.error) {
-                    html = pwRes.html;
-                    finalUrl = pwRes.finalUrl || norm;
-                    statusCode = pwRes.status ?? statusCode;
-                    errorMsg = undefined;
-                }
-                else if (!html) {
-                    errorMsg = pwRes.error || httpRes.error || 'Failed to fetch content';
-                }
-            }
-            finally {
-                await pw.close();
-            }
-        }
+    const { html, finalUrl, status: statusCode } = result;
+    if ([401, 403, 429].includes(statusCode) || detectChallenge(html, statusCode))
+        return fail('Access restricted or security challenge detected', statusCode);
+    if (!html) return fail(result.error || 'Unable to retrieve HTML', statusCode);
+    Object.assign(data, result.inspection);
+    if (screenshot) {
+        if (!result.screenshot) return fail('Screenshot unavailable', statusCode);
+        data.screenshot = result.screenshot;
+        if (formats.size === 1) return { success: true, data };
     }
-    if ([401, 403, 429].includes(statusCode) || detectChallenge(html, statusCode)) {
-        return { success: false, statusCode, error: 'Access restricted or security challenge detected; not bypassed' };
-    }
-    if (!html) {
-        return {
-            success: false,
-            error: errorMsg || `HTTP ${statusCode ?? 'ERR'}: Unable to retrieve page content`,
-        };
-    }
-    // Extract content
-    const structuredMeta = extractStructuredMetadata(html, finalUrl);
+    const $ = load(html);
+    const structuredMeta = extractStructuredMetadata(html, finalUrl, $);
     const metadata = {
         title: structuredMeta.title,
         description: structuredMeta.description,
@@ -115,32 +111,16 @@ export async function scrapeUrl(options) {
         sourceURL: options.url,
         finalURL: finalUrl,
     };
-    let markdown;
-    let cleanHtml;
-    if (onlyMainContent) {
-        const main = extractMainContent(html, finalUrl);
-        markdown = main.markdown;
-        cleanHtml = main.cleanHtml;
+    if (formats.has('metadata')) data.metadata = metadata;
+    extractFormats(data, formats, $, html, finalUrl, origin, subdomainMode, metadata);
+    // Readability mutates the document. Run it after all full-page extractors.
+    if (formats.has('markdown') || formats.has('html')) {
+        const md = formats.get('markdown');
+        const main = onlyMainContent ? extractMainContent(html, finalUrl, $, md) : null;
+        if (formats.has('html')) data.html = main?.cleanHtml ?? html;
+        if (md) data.markdown = main?.markdown ?? htmlToMarkdown($, md);
     }
-    else {
-        markdown = htmlToMarkdown(html);
-        cleanHtml = html;
-    }
-    let links;
-    if (formats.includes('links')) {
-        const pageEx = extractPage(html, finalUrl, origin, subdomainMode);
-        links = [...new Set([...pageEx.internalLinks, ...pageEx.externalLinks])];
-    }
-    return {
-        success: true,
-        data: {
-            markdown: formats.includes('markdown') ? markdown : undefined,
-            html: formats.includes('html') ? cleanHtml : undefined,
-            rawHtml: formats.includes('rawHtml') ? html : undefined,
-            links,
-            metadata: formats.includes('metadata') ? metadata : undefined,
-        },
-    };
+    return { success: true, data };
 }
 /**
  * Fast website mapper discovering reachable URLs via XML sitemaps, robots.txt,

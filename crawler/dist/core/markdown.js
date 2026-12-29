@@ -3,7 +3,7 @@ import * as cheerio from 'cheerio';
  * High-performance, lightweight HTML to GitHub-Flavored Markdown synthesizer.
  * Operates directly on Cheerio DOM AST with zero external C++ dependencies.
  */
-export function htmlToMarkdown(htmlOrCheerio) {
+export function htmlToMarkdown(htmlOrCheerio, options = {}) {
     const $ = typeof htmlOrCheerio === 'string' ? cheerio.load(htmlOrCheerio) : htmlOrCheerio;
     // Clean scripts, styles, noscript, svg, and invisible elements first
     $('script, style, noscript, template, svg, iframe, canvas').remove();
@@ -44,14 +44,14 @@ export function htmlToMarkdown(htmlOrCheerio) {
         if (tagName === 'a') {
             const href = $(el).attr('href')?.trim();
             const text = cleanText(serializeChildren(el, indent)).trim();
-            if (!href || !text || href.startsWith('javascript:'))
+            if (options.includeLinks === false || !href || !text || href.startsWith('javascript:'))
                 return text;
             return `[${text}](${href})`;
         }
         if (tagName === 'img') {
             const src = $(el).attr('src')?.trim();
             const alt = $(el).attr('alt')?.trim() || '';
-            if (!src || src.startsWith('data:'))
+            if (options.includeImages === false || !src || src.startsWith('data:'))
                 return '';
             return `![${alt}](${src})`;
         }

@@ -62,7 +62,9 @@ test('MCP reads saved jobs without interrupting the desktop', { timeout: 15000 }
         severity: 'high', confidence: 1, recommendation: 'Add a title' }]);
     store.close();
     const { tools, call, read } = await client(children, ['--db', path]);
-    assert.equal(tools.length, 6);
+    assert.equal(tools.length, 7);
+    assert.ok(!tools.includes('scrape_page'));
+    assert.deepEqual(await read('crawl_segments',id), {total:0,segments:[]});
     assert.equal((await call('start_crawl', {})).error.code, -32602);
     assert.equal((await call('list_pages', { ...id, limit: 51 })).error.code, -32602);
     assert.equal((await call('list_links', { ...id, sql: 'SELECT 1' })).error.code, -32602);
@@ -82,6 +84,13 @@ test('MCP runs a bounded crawl with synthetic HTTP responses', { timeout: 15000 
             : new Response('',{status:404});
     `);
     assert.ok(tools.includes('stop_crawl'));
+    assert.ok(tools.includes('scrape_page'));
+    const page = await read('scrape_page',{url,formats:['json',{type:'links',includeText:true}]});
+    assert.equal(page.json.title,'Test');
+    assert.equal(page.linksWithText[0].text,'Next');
+    for (const seed of ['https://example.org','https://127.0.0.1'])
+        assert.ok((await call('scrape_page',{url:seed})).result.isError);
+    assert.ok((await call('scrape_page',{url,formats:['screenshot']})).result.isError);
     for (const seed of ['https://example.org', 'https://127.0.0.1'])
         assert.ok((await call('start_crawl', { url: seed })).result.isError);
     const id = await read('start_crawl', { url, maxPages: 1 });

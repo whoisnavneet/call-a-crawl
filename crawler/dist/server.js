@@ -1,3 +1,4 @@
+import { segmentReport, segmentsCsv } from './core/segments.js';
 import { Readable } from 'node:stream';
 import { archive, assetBatch } from './core/asset-archive.js';
 import { uploadAsset } from './core/asset-db.js';
@@ -111,7 +112,7 @@ export function buildServer(manager, port = 3001, options = {}) {
     });
     app.get('/api/health', async () => ({ ok: true, version: '0.9.3-beta.2', product: 'Call-a-Crawl by Webline Cloud', author: 'Created by Navneet Kumar (https://whoisnavneet.com)' }));
     // --- Call-a-Crawl Instant Scrape & Domain Map Endpoints ---
-    app.post('/api/scrape', async (req, reply) => {
+    app.post('/api/scrape', { bodyLimit: 128 * 1024 }, async (req, reply) => {
         const body = (req.body ?? {});
         if (!body.url)
             return reply.code(400).send({ success: false, error: 'url is required' });
@@ -174,6 +175,8 @@ export function buildServer(manager, port = 3001, options = {}) {
         const body = (req.body ?? {});
         const seeds = Array.isArray(body.seedUrls) ? body.seedUrls : parseUrlList(String(body.seedUrls ?? ''));
         try {
+            if (body.useBasicAuth && (options.team || !['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.ip)))
+                return reply.code(403).send({ error: 'Local personal mode only' });
             // Only validated fields are forwarded; allowPrivateNetwork can never come from a request.
             const id = await manager.start({
                 startUrl: body.startUrl,
@@ -188,15 +191,28 @@ export function buildServer(manager, port = 3001, options = {}) {
                 minJitterMs: body.minJitterMs,
                 maxJitterMs: body.maxJitterMs,
                 name: body.name,
+                reviewPages: body.reviewPages === true,
                 enableExtractionQuality: body.enableExtractionQuality,
                 customRules: Array.isArray(body.customRules) ? body.customRules : undefined,
                 webhookUrl: typeof body.webhookUrl === 'string' ? body.webhookUrl.trim() : undefined,
-            }, seeds);
+            }, seeds, body.useBasicAuth === true);
             return reply.code(201).send({ id });
         }
         catch (e) {
             return reply.code(400).send({ error: e.message });
         }
+    });
+    app.get('/api/crawls/:id/segments', async (req, reply) => {
+        const { id } = req.params;
+        if (!manager.store.getCrawl(id)) return reply.code(404).send({ error: 'Unknown crawl' });
+        const { group, search, format = 'json' } = req.query;
+        if (!['json', 'csv'].includes(format)) return reply.code(400).send({ error: 'Use json or csv' });
+        try {
+            const segments = segmentReport(manager.store.db, id, group, search);
+            if (format === 'json') return { segments };
+            return reply.type('text/csv; charset=utf-8')
+                .header('content-disposition', 'attachment; filename="crawl-segments.csv"').send(segmentsCsv(segments));
+        } catch { return reply.code(400).send({ error: 'Invalid segment request' }); }
     });
     app.get('/api/crawls/:id/redirects', async (req, reply) => {
         const { id } = req.params;

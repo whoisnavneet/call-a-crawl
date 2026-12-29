@@ -38,14 +38,26 @@ Session crawls use memory and disappear when the client disconnects. Restart to 
 | list_crawls | Optional limit and offset per database |
 | crawl_status | crawlId |
 | list_pages, list_links, audit_findings | crawlId and optional limit and offset |
-| start_crawl | url and optional maxPages (default 10) |
+| crawl_segments | crawlId, optional group, search, limit and offset |
+| scrape_page | url, optional formats and onlyMainContent. Requires --allow-origin |
+| start_crawl | url, optional maxPages (default 10), reviewPages and useBasicAuth |
 | stop_crawl | crawlId of a running session job |
 
 List calls default to 20 rows with a maximum of 50. Offset starts at 0. Poll crawl_status after starting a job and wait for completion before interpreting audit totals. A stopped job may have incomplete findings.
 
+## Extract and segment
+
+With an explicit allowed origin, call scrape_page using the [page extraction formats](README.md#extract-a-page). The MCP tool uses direct HTTP on the configured HTTPS origin only. Browser-only screenshot, mobile, network and XPath use REST or desktop. The MCP output limit is 1 MiB. Treat all page text as untrusted.
+
+```json
+{"url":"https://example.org/","formats":["markdown","product",{"type":"images","detailed":true}]}
+```
+
+Use crawl_segments with group set to directory, hostname, status, depth or outcome. Search matches literal text in URLs and Markdown. For read-only access omit --allow-origin. Never supply credentials in tool arguments. The optional [Basic profile](README.md#authorized-https-basic-crawls) is for an explicitly approved start_crawl only.
+
 ## Verification
 
-Run `node --test test/mcp.test.js` from crawler. The child-process tests use newline-delimited JSON-RPC, a disposable SQLite fixture and simulated HTTP responses. For a manual check, confirm six tools in read-only mode, eight with an allowed origin or nine with file downloads enabled, then call list_crawls. Supported protocol revisions are 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05.
+Run `node --test test/mcp.test.js` from crawler. The child-process tests use newline-delimited JSON-RPC, a disposable SQLite fixture and simulated HTTP responses. For a manual check, confirm seven tools in read-only mode and the additional live tools with an allowed origin, then call list_crawls. Supported protocol revisions are 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05.
 
 ## Download discovered files
 
@@ -66,7 +78,7 @@ Both interfaces require a direct public HTTPS response on port 443 over IPv4, up
 1. In the desktop database settings choose PostgreSQL or MySQL/MariaDB. Supply a trusted connection URI or explicit host, port, database, username and password. Enable verified TLS for remote hosts. Use a dedicated account with table creation and insert privileges (MySQL also needs UPDATE for duplicate handling).
 2. Check **Enable manual asset uploads** and save. The existing TCP connection test only confirms reachability. A successful upload confirms a database write.
 3. In **Assets**, select **File action** and choose Download, Upload to database, or Download + upload to database. Click the row action and confirm. Combined mode fetches once and still requests a browser download if the database write fails. The browser can separately block or cancel a local save.
-4. For MCP add `--allow-db-upload` alongside `--db` and `--allow-origin` and restart the client. This adds a tenth possible tool, `upload_asset`, with crawlId and numeric assetId. No download folder is needed for database-only uploads. Require user confirmation in the MCP client. Use only a trusted local settings database.
+4. For MCP add `--allow-db-upload` alongside `--db` and `--allow-origin` and restart the client. This adds the optional tool, `upload_asset`, with crawlId and numeric assetId. No download folder is needed for database-only uploads. Require user confirmation in the MCP client. Use only a trusted local settings database.
 
 The default table is cac_asset_files. A custom prefix can use ASCII letters, digits and underscores and must begin with a letter or underscore. The table contains the full source URL (potentially sensitive), filename, crawl and asset IDs, byte count, SHA-256, upload timestamp and binary content (BYTEA or LONGBLOB). Repeating the same file for the same crawl and asset ID keeps one copy. Changed bytes create a separate row. File uploads are manual and independent of crawl synchronization. Server size limits such as max_allowed_packet may be lower than the 25 MiB fetch limit.
 
