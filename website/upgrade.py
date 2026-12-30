@@ -2,7 +2,7 @@ upgrade_link = '<p><a href="/upgrade/">Upgrading an existing installation? View 
 
 upgrade = r'''
 <div class="migration">
-<p class="availability"><strong>Check your ZIP first.</strong> Use this guide when the new package includes <code>upgrade.cmd</code> or <code>upgrade.sh</code>. v0.9.2 and v0.9.3-beta.1 can supply the original database but neither includes the helper. If the script is missing, keep your current installation.</p>
+<p class="availability"><strong>The v0.9.3-beta.2 ZIP includes the upgrade helper.</strong> Use this guide when the new package includes <code>upgrade.cmd</code> or <code>upgrade.sh</code>. v0.9.2 and v0.9.3-beta.1 can supply the original database but neither includes the helper. If the script is missing, keep your current installation.</p>
 <ol class="route" aria-label="Desktop upgrade workflow">
 <li><a href="#prepare">Prepare</a>Back up the old folder</li>
 <li><a href="#check">Check</a>Confirm paths and counts</li>

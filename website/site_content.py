@@ -73,7 +73,7 @@ FAQ_GROUPS = [('Getting started',
     'Do not directly expose the unauthenticated server. Use localhost or authenticated private access with '
     'isolation.'],
    ['Is there an MCP server?',
-    'Yes. The v0.9.3-beta.1 release has six read-only tools and five optional tools for live crawls and '
+    'Yes. The v0.9.3-beta.2 release has ten read-only tools and optional tools for extraction, live crawls and '
     'transfers. Stable v0.9.2 supports REST and the CLI.'],
    ('How do I use Call-a-Crawl as an agent skill?',
     'Open SKILL.md in the GitHub repository under .github/skills/call-a-crawl. In a compatible client, ask '
