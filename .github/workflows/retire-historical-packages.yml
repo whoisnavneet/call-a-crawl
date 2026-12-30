@@ -1,0 +1,42 @@
+name: Retire approved historical package artifacts
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/retire-historical-packages.yml']
+permissions:
+  actions: write
+jobs:
+  retire:
+    if: github.repository == 'whoisnavneet/call-a-crawl'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove only the approved artifact IDs after checking their names
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import json, os, urllib.request, urllib.error
+          targets = {"18236855320":"package-macOS-x64-Standalone","18236761400":"package-macOS-x64-Standalone","18236600650":"verified-packages","18236520535":"package-Windows-x64-Standalone","18236517318":"package-macOS-arm64-Standalone","18235988372":"package-Linux-x64-Standalone","18235752883":"package-Linux-arm64-Standalone","18235437790":"verified-packages","18234998651":"package-Standard","18234704019":"package-macOS-arm64-Standalone","18234674416":"package-Windows-x64-Standalone","18234639345":"package-Linux-x64-Standalone","18234499174":"package-Standard","18234184972":"package-Linux-arm64-Standalone","18176015008":"package-macOS-x64-Standalone","18175410695":"package-Linux-arm64-Standalone","18175252166":"package-Linux-x64-Standalone","18174892402":"package-macOS-arm64-Standalone","18174382858":"verified-packages","18174048186":"package-Standard","18173678941":"package-Windows-x64-Standalone","18173420176":"package-macOS-x64-Standalone","18173040855":"package-macOS-arm64-Standalone","18172351611":"package-Windows-x64-Standalone","18172317010":"package-Standard","18172207271":"verified-packages","18171908573":"package-Linux-x64-Standalone","18171495402":"package-Windows-x64-Standalone","18171286668":"package-macOS-arm64-Standalone","18171281359":"verified-packages","18171280664":"package-Linux-x64-Standalone","18171131049":"package-Standard","18170776923":"package-Linux-arm64-Standalone","18170089527":"package-macOS-x64-Standalone","18170014711":"package-Linux-arm64-Standalone","17518920495":"package-macOS-x64-Standalone","17518741957":"package-Standard","17518521072":"package-Linux-arm64-Standalone","17517799877":"package-Windows-x64-Standalone","17517563098":"package-Linux-x64-Standalone","17438890150":"package-Linux-arm64-Standalone","17438820548":"package-Windows-x64-Standalone","17438705608":"verified-packages","17438681811":"package-macOS-arm64-Standalone","17438175587":"package-Linux-arm64-Standalone","17438046904":"package-Standard","17437857863":"package-macOS-x64-Standalone","17437830991":"package-Windows-x64-Standalone","17437513448":"verified-packages","17437373143":"package-Linux-x64-Standalone","17436912092":"package-macOS-x64-Standalone","17436849566":"package-macOS-arm64-Standalone","17436512951":"package-Linux-x64-Standalone","17436128777":"package-Standard","17414695120":"verified-packages","17414610092":"package-Windows-x64-Standalone","17414496501":"package-Windows-x64-Standalone","17414461597":"package-macOS-arm64-Standalone","17414386664":"package-Standard","17414386419":"package-macOS-arm64-Standalone","17414311818":"package-Linux-x64-Standalone","17414221594":"package-Standard","17414162619":"package-Windows-x64-Standalone","17414126279":"package-macOS-x64-Standalone","17414048140":"package-macOS-x64-Standalone","17414016880":"package-Linux-arm64-Standalone","17413911901":"package-Linux-x64-Standalone","17413857059":"package-Linux-arm64-Standalone","17413737793":"package-Standard","17413693478":"package-macOS-arm64-Standalone","17413667537":"verified-packages","17413543522":"verified-packages","17413452966":"package-macOS-x64-Standalone","17413239270":"package-Linux-arm64-Standalone","17413184640":"package-Linux-x64-Standalone","17411855775":"standalone-macOS-arm64","17411701883":"standalone-Linux-arm64","17411635537":"standalone-Linux-x64","17411347519":"release-packages","17411341265":"standalone-macOS-x64","17411188871":"standalone-Windows-x64","17411173909":"standalone-macOS-x64","17411158312":"standalone-Linux-x64","17411088720":"standalone-macOS-arm64","17411068013":"standalone-macOS-arm64","17411007647":"release-packages","17410989268":"release-packages","17410939408":"standalone-Linux-arm64","17410869967":"standalone-Linux-x64","17410729030":"standalone-macOS-x64","17410723778":"standalone-Linux-arm64","17113900036":"standalone-Linux-x64","17113350053":"release-packages","17112478294":"standalone-Linux-arm64","17112163087":"standalone-macOS-arm64","17111990074":"standalone-Linux-arm64","17111665259":"standalone-Windows-x64","17111513166":"standalone-macOS-x64","17111465580":"standalone-Linux-arm64","17111446461":"standalone-macOS-arm64","17111262212":"release-packages","17111248973":"standalone-Windows-x64","17110947032":"standalone-Linux-x64","17110319800":"standalone-Linux-x64","17109774308":"standalone-macOS-x64","17109439941":"standalone-Windows-x64","17109349707":"standalone-macOS-arm64","17109299866":"standalone-macOS-x64","17108659961":"release-packages"}
+          def request(method, index):
+              path = 'https://api.github.com/repos/whoisnavneet/call-a-crawl/actions/artifacts/' + index
+              req = urllib.request.Request(path, method=method, headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']})
+              try:
+                  with urllib.request.urlopen(req) as response:
+                      if method == 'GET':
+                          return json.load(response)
+                      if response.status != 204:
+                          raise RuntimeError(index)
+              except urllib.error.HTTPError as ex:
+                  if ex.code != 404:
+                      raise
+          approved = []
+          for index, name in targets.items():
+              item = request('GET', index)
+              if item is None:
+                  continue
+              if str(item['id']) != index or item['name'] != name or not name.startswith(('standalone-', 'package-', 'verified-packages', 'release-packages')):
+                  raise RuntimeError(index)
+              approved.append(index)
+          for index in approved:
+              request('DELETE', index)
+          print('Retired', len(approved), 'build artifacts')
