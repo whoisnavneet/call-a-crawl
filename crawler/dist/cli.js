@@ -10,6 +10,7 @@ console.error('Call-a-Crawl by Webline Cloud v0.9.2\nCreated by Navneet Kumar (h
 const HELP = `Local website crawler and SEO auditor
 
 Usage:
+  call-a-crawl mcp    [--db <existing-file>] [--allow-origin https://example.org]
   call-a-crawl serve  [--port 3001] [--db <file>]
   call-a-crawl crawl  <url> [--max-pages 500] [--max-depth 5] [--concurrency 3] [--delay 0]
                             [--no-robots] [--user-agent <ua>] [--urls <file>] [--out <file>] [--db <file>]
@@ -71,6 +72,10 @@ async function main() {
     if (!cmd || cmd === 'help' || cmd === '--help' || cmd === '-h') {
         console.log(HELP);
         return;
+    }
+    if (cmd === 'mcp') {
+        const { runMcp } = await import('./mcp.js');
+        return runMcp(rest);
     }
     const { values, positionals } = parseArgs({
         args: rest,
