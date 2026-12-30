@@ -32,6 +32,7 @@ def homepage(checker, report):
 <div class="view-switch" role="group" aria-label="Desktop screenshots" hidden>{controls}</div>
 {previews}
 </div></section>
+<section class="start-path"><h2>What do you need to check?</h2><div><a href="/crawler/"><strong>Broken links</strong>Scan 25 pages online →</a><a href="/tools/meta-tag-checker/"><strong>Titles and metadata</strong>Check a saved HTML sample →</a><a href="/crawl-planner/"><strong>A larger website</strong>Estimate desktop crawl time →</a></div></section>
 <section class="field-test" aria-label="IsItFree crawl results">
 <div><small>Desktop case study</small><h2>IsItFree.webline.cloud</h2></div>
 <div><strong>2,000</strong><small>pages crawled</small></div>

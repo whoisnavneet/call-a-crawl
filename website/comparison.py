@@ -46,12 +46,12 @@ def comparison():
 '''+feature_matrix()+'''
 <p class="compare-note">Capabilities vary by edition. Security flags need manual review. An absent visible token alone does not establish a vulnerability. <a href="/features/">Browse all 31 Call-a-Crawl features →</a></p></section>
 <section id="cost"><h2>What does each option cost?</h2>
-<p>Prices checked 18 December 2026. A desktop licence, a crawl limit and a cloud credit measure different things. Firecrawl credit consumption depends on the operation.</p>
+<p>Prices checked 30 December 2026. A desktop licence, a crawl limit and a cloud credit measure different things. Firecrawl credit consumption depends on the operation.</p>
 <dl class="features">
 <dt>Call-a-Crawl</dt><dd><strong>Free</strong> for personal and commercial use. No desktop subscription or API key required. Redistribution requires permission. <a href="/terms/">Terms</a></dd>
-<dt>Screaming Frog</dt><dd>Free up to 500 URLs. A single paid licence costs <strong>£199 per year</strong>. <a href="https://www.screamingfrog.co.uk/seo-spider/pricing/">Check licence pricing</a></dd>
+<dt>Screaming Frog</dt><dd>Free up to 500 URLs. Paid licences renew annually. <a href="https://www.screamingfrog.co.uk/seo-spider/pricing/">Check licence pricing</a></dd>
 <dt>Firecrawl Local</dt><dd><strong>Free</strong> for local scraping, mapping and crawling. Some operations can use Firecrawl Cloud. <a href="https://www.firecrawl.dev/blog/firecrawl-local">Local setup</a></dd>
-<dt>Firecrawl Cloud</dt><dd>Free for 1,000 monthly credits. Hobby includes 5,000 credits and costs <strong>$19/month</strong> or $16/month billed annually. Standard includes 100,000 credits and costs <strong>$99/month</strong> or $83/month billed annually. <a href="https://www.firecrawl.dev/pricing">Check cloud pricing</a></dd></dl></section>
+<dt>Firecrawl Cloud</dt><dd>Free for 1,000 monthly credits. Hobby includes 15,000 credits at $16 per month billed annually. <a href="https://www.firecrawl.dev/pricing">Check cloud pricing</a></dd></dl></section>
 <section id="speed"><small class="eyebrow">Call-a-Crawl engine test · 500 static pages</small><h2>How much does concurrency help?</h2>
 <p>Eight workers finished the local test in 2.32 seconds on average, about <strong>3.3 times as fast as one worker</strong>. All six runs fetched 500 of 500 pages. We tested Call-a-Crawl only. The results do not rank the three products by speed.</p>
 <figure class="bench"><figcaption>Throughput in pages per second · higher is faster</figcaption>

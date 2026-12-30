@@ -79,7 +79,7 @@ FAQ_GROUPS = [('Getting started',
     'Open SKILL.md in the GitHub repository under .github/skills/call-a-crawl. In a compatible client, ask '
     'it to summarize a saved audit. The skill supplies instructions. A local installation or a connected '
     'beta MCP server supplies the data.'),
-   ('Why does my MCP client show only six tools?',
+   ('Why are live tools missing from my MCP client?',
     'The default tools read existing results. Live jobs need --allow-origin for an authorized HTTPS seed. '
     'Downloads also need --download-dir. Uploads require --allow-db-upload and the desktop upload setting. '
     'Restart the client after changing the configuration.'),
