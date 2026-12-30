@@ -19,9 +19,14 @@ try{
   const page=await browser.newPage({viewport:{width,height:850}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://challenges.cloudflare.com/**',route=>route.abort());
-  for(const path of ['/','/crawler/','/tools/','/tools/meta-tag-checker/','/tools/robots-txt-checker/','/tools/xml-sitemap-checker/','/tools/http-header-checker/','/tools/redirect-checker/','/docs/','/upgrade/','/get-started/','/about/','/privacy/','/terms/','/status/','/download/','/changelog/','/404.html','/compare/','/features/','/troubleshooting/','/case-study/','/faq/','/first-crawl/','/seo-audit-guide/','/migration-checklist/','/extraction-guide/','/crawl-planner/','/alternatives/','/contact/','/firecrawl-alternative/','/screaming-frog-alternative/','/sitemap/']){
+  for(const path of ['/','/crawler/','/tools/','/tools/meta-tag-checker/','/tools/robots-txt-checker/','/tools/xml-sitemap-checker/','/tools/http-header-checker/','/tools/redirect-checker/','/docs/','/upgrade/','/get-started/','/about/','/privacy/','/terms/','/status/','/download/','/changelog/','/404.html','/compare/','/features/','/troubleshooting/','/case-study/','/faq/','/license/','/first-crawl/','/seo-audit-guide/','/migration-checklist/','/extraction-guide/','/crawl-planner/','/alternatives/','/contact/','/firecrawl-alternative/','/screaming-frog-alternative/','/sitemap/']){
    console.log(width,path);await page.goto(base+path);
    assert.equal(await page.locator('footer a[href="/sitemap/"]').count(),1);
+   assert.equal(await page.locator('footer a[href="/license/"]').count(),1);
+   if(path==='/license/'){
+    const text=await page.innerText('article');
+    for(const line of readFileSync('../LICENSE','utf8').split(/\r?\n/).filter(Boolean))assert.ok(text.includes(line),line);
+   }
    if(path==='/sitemap/'){
     const urls=await page.locator('#site-directory a').evaluateAll(items=>items.map(a=>a.pathname));
     const xml=readFileSync('public/sitemap.xml','utf8');
@@ -47,7 +52,7 @@ try{
    assert.equal(await page.locator('h1').count(),1);
    assert.ok((await page.title()).includes('Call-a-Crawl by Webline Cloud'));
    // The portfolio domain is a requested sample, never a visible creator byline.
-   assert.doesNotMatch(await page.innerText('body'),/Navneet Kumar|Created by/i);
+   if(path!=='/license/')assert.doesNotMatch(await page.innerText('body'),/Navneet Kumar|Created by/i);
    assert.doesNotMatch(await page.innerText('footer'),/whoisnavneet\.com/i);
    assert.equal(await page.locator('a[href*="whoisnavneet.com"]').count(),0);
    assert.equal(await page.getAttribute('meta[name=author]','content'),'Navneet Kumar');

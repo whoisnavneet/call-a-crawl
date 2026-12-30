@@ -5,6 +5,7 @@
   "homepage": "https://crawl.webline.cloud",
   "description": "Call-a-Crawl by Webline Cloud: Local-first hybrid website crawler, semantic content extraction, technical auditing, reusable graph engine, and streamlined workspace.",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE.txt",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
