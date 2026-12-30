@@ -1,0 +1,32 @@
+name: Verify and reissue two existing downloads with Community License v1
+on:
+  pull_request:
+    paths: ['.github/workflows/community-reissue.yml', '.github/reissue.py']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/community-reissue.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python .github/reissue.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+  apply:
+    if: github.event_name == 'push' && github.repository == 'whoisnavneet/call-a-crawl'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python .github/reissue.py --apply
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,50 @@
+{
+  "v0.9.3-beta.2": [
+    502889305,
+    {
+      "Call-a-Crawl-0.9.3-beta.2-Linux-arm64-Standalone.zip": "e7db1cd71be6564e30b682a14fe3ed279b1c6a2f9d707a21186c9bb6cdc839fb",
+      "Call-a-Crawl-0.9.3-beta.2-Linux-x64-Standalone.zip": "4093b218400b2008a3ce9977cfeeb81f2c370afff34b1fa1b0e6a9ef486a66bd",
+      "Call-a-Crawl-0.9.3-beta.2-macOS-arm64-Standalone.zip": "40178e270bd3c0fc9dd407869e824f0b99ed0c687101245d80d2b0068303dcba",
+      "Call-a-Crawl-0.9.3-beta.2-macOS-x64-Standalone.zip": "88518cabf8acfdea90c3aa5270184fdb3a35e291127c3b99fdeb7d02c7a561dc",
+      "Call-a-Crawl-0.9.3-beta.2-Standard.zip": "2b9b4e586eb8c1cc93086e289e69a090b08735ea0f33bf4ff2e5a4e5947b9c06",
+      "Call-a-Crawl-0.9.3-beta.2-Windows-x64-Standalone.zip": "19d519b266b7e1d64d017078b3f4c3ce9639d8a4f7709db37226f7baca1ee8cf",
+      "SHA256SUMS.txt": "376bcddf0326cb52a9165007877192ca977a4b3bccc807592ce3d45f8a08831c"
+    }
+  ],
+  "v0.9.3-beta.1": [
+    490763279,
+    {
+      "Call-a-Crawl-0.9.3-beta.1-Linux-arm64-Standalone.zip": "eea1669aa76c4ba63c29a1f069bc74b5425353668ff83141ef390467f4256a15",
+      "Call-a-Crawl-0.9.3-beta.1-Linux-x64-Standalone.zip": "19ddc13cb5dca27f8afa8ea1db3285b6e95fa64d11dacba81a3a2614b4fa8380",
+      "Call-a-Crawl-0.9.3-beta.1-macOS-arm64-Standalone.zip": "fc727d9fa12baa148f75138e417933a00c037221be5571015c1a09d8f8236c88",
+      "Call-a-Crawl-0.9.3-beta.1-macOS-x64-Standalone.zip": "551b12f2c82646335e6eaa6187ac784ec6db63c411d81a519ec4decfc5041074",
+      "Call-a-Crawl-0.9.3-beta.1-Standard.zip": "f52abc78a923480d5460a6741b9ed29cabc187e91f4463499afd9daad2496838",
+      "Call-a-Crawl-0.9.3-beta.1-Windows-x64-Standalone.zip": "0856f18b7b12ba55665c9f223fdcfe919cfa8bed43f74a121a399a0ea5f1da03",
+      "SHA256SUMS.txt": "7ec5ecc1a73607834903021d2bd678b2b01a0430a0bb0ef94cdd59787efe30fd"
+    }
+  ],
+  "v0.9.2": [
+    486303471,
+    {
+      "Call-a-Crawl-0.9.2-Linux-arm64-Standalone.zip": "b8d74797562fddabe93a51d669defc51fb3ecb7f58ae753c416dc83d6a64f71a",
+      "Call-a-Crawl-0.9.2-Linux-x64-Standalone.zip": "1fa92da62792a340d35405fa15c684c346a979afde237c4443c897deb7cd39ca",
+      "Call-a-Crawl-0.9.2-macOS-arm64-Standalone.zip": "d7c4f2f3b654d3609bdccf1444b6cdd206103631d84e0b5f20f7fab7eab821b5",
+      "Call-a-Crawl-0.9.2-macOS-x64-Standalone.zip": "2303023ecf680a8824781cd8ca42f84586940082df86f68379c8b61fb5f05891",
+      "Call-a-Crawl-0.9.2-Standard.zip": "c38433329f7ea5726516d5ad0498943a9c208336f1ec4a7c48e1ea405c461a65",
+      "Call-a-Crawl-0.9.2-Windows-x64-Standalone.zip": "1ce08b266b385dd83cb99e15cb9f54a4364336eb0226b1b6c4a99a2875b5e8d4",
+      "SHA256SUMS.txt": "600a9db67189ef13d55259af24129457dd20fd10709cc0e60c737a3819d11e7c"
+    }
+  ],
+  "v0.9.1": [
+    486285218,
+    {
+      "Call-a-Crawl-0.9.1-Linux-arm64-Standalone.zip": "1f7b1575f56d9f3fe9622cb10088c26fd7616f5d9fc0e760aa53b204f8caf068",
+      "Call-a-Crawl-0.9.1-Linux-x64-Standalone.zip": "5fcf572adb767c876b4ec887b276b35df3b01cadf1a4c411982f467e34a62384",
+      "Call-a-Crawl-0.9.1-macOS-arm64-Standalone.zip": "09add63860ec45fe468fff2d0c64b1f9682a2e9e9aa7e607a22bb7214b0e0886",
+      "Call-a-Crawl-0.9.1-macOS-x64-Standalone.zip": "5e4bb44c127bf7265180f147845918862e9f1559b5b4018ba001277c20802aa1",
+      "Call-a-Crawl-0.9.1-Standard.zip": "429a9576771fe00413c71d246bd62437e6c18d87af2b8caa56151e8689795e40",
+      "Call-a-Crawl-0.9.1-Windows-x64-Standalone.zip": "f9ccaff68b57cf6459ee45d04fef92db7e110fcf51f53f3ae7581a6bbfc6c134",
+      "SHA256SUMS.txt": "d644b701d3830018aa4770787c2fd1fa9a2d74c95dbfcd95656ce88d879aeeb1"
+    }
+  ]
+}
