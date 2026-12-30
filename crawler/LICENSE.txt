@@ -1,11 +1,27 @@
-Call-a-Crawl by Webline Cloud 0.9.2
-Created by Navneet Kumar (https://whoisnavneet.com)
-Copyright © 2026 Navneet Kumar. All rights reserved.
+Call-a-Crawl Community License v1.0
+Call-a-Crawl by Webline Cloud
+Copyright © 2026 Navneet Kumar (https://whoisnavneet.com). All rights reserved except as granted below.
 
-You may download, install and run Call-a-Crawl free of charge for personal and commercial purposes. You may make copies for your own installation and backup. You may not redistribute the author's code or application, in original or modified form, without prior written permission. Retain the copyright notice.
+1. Scope and ownership
+This proprietary, source-available license covers the author's Call-a-Crawl software, source code and accompanying documentation distributed with these terms. Navneet Kumar retains ownership of the original work. You keep your rights in your original additions. This license grants no ownership of the original work. Each release keeps the terms supplied with it.
 
-Third-party software remains governed by its own licenses. These terms do not restrict rights granted under those licenses. The standalone archives include the Node.js license in bin and dependency notices in node_modules. See package-lock.json for versions and license identifiers.
+2. Free personal and commercial use
+You may download, inspect, install, run, back up and privately modify the software without a fee for personal, educational or commercial purposes. You may deploy internal copies on multiple devices or servers for your organization. Employees and contractors acting for you may use them solely on your behalf under these terms. Keep copyright and license notices in all copies. You may integrate the software into internal workflows through its CLI, API and MCP server. No subscription or per-user fee applies to these rights.
 
-The application is provided as is, without warranty to the extent permitted by law. Only inspect sites you have permission to access.
+3. Agency work and reports
+You may charge for audits, consulting and reports, including reports with your own branding. You may share the results with clients without giving them the application. You do not need to put our logo on your reports. You are responsible for authorization to crawl and for rights to any third-party content or data you collect or share.
 
-Contact info@webline.cloud
+4. Activities requiring prior written permission
+You may not distribute, publish, sublicense, rent, sell, bundle or rebrand the software or its code, including modified copies, outside the permissions above. You may not offer outsiders access to the crawler as a hosted service, managed instance, embedded product or API, whether paid or free. Delivering completed reports is permitted. Providing clients with a login or endpoint to run crawls requires separate permission. You may share links to the official repository and downloads.
+
+5. Brand and future offerings
+You may accurately identify the software and its creator. No right to imply endorsement or use the name or logo as your own product brand is granted. The author may offer other editions, support, hosting or separate commercial licenses for a fee. Such offerings do not change the permissions granted for a copy already received under this license.
+
+6. Third-party software and other rights
+Third-party components remain governed by their own licenses. These terms do not limit rights under those licenses, including applicable rights to replace or relink libraries and debug modifications. These terms do not limit rights that applicable law or the repository hosting platform's terms grant independently, including GitHub's on-platform viewing and forking rights.
+
+7. Responsible use and warranty
+Use the software only on sites you are authorized to inspect. Comply with applicable law and respect access controls. The software is provided as is, without warranty. To the extent permitted by law, the author disclaims liability for losses arising from use of the software. Nothing here excludes rights or liability that cannot lawfully be excluded.
+
+8. Contact
+For redistribution, hosted access, white-label software or other permissions, contact info@webline.cloud. Describe the product, audience and intended distribution. No additional rights are granted unless agreed in writing.

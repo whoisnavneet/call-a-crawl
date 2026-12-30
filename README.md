@@ -4,7 +4,7 @@ Created by [Navneet Kumar (whoisnavneet.com)](https://whoisnavneet.com/)
 
 [Website](https://crawl.webline.cloud/) · [Download 0.9.2](https://github.com/whoisnavneet/call-a-crawl/releases/tag/v0.9.2) · [Installation](crawler/docs/INSTALL.md) · [License](crawler/LICENSE.txt)
 
-The desktop crawler uses local SQLite and runs independently on port 3001. Free for personal and commercial use. Redistribution of the author's code requires permission.
+The desktop crawler uses local SQLite and runs independently on port 3001. Free for personal and commercial use. The [Community License v1.0](LICENSE) allows internal modifications, team deployments and paid audit reports. Redistribution, rebranding the app and hosting it for others require written permission. [Licensing guide](https://crawl.webline.cloud/license/) · [End-user terms](crawler/EULA.md) · [Brand use](crawler/TRADEMARK.md) · [Dependency notices](crawler/THIRD-PARTY-NOTICES.txt). Existing downloads keep their bundled licenses.
 
 ## How to use Call-a-Crawl
 

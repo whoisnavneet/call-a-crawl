@@ -1,0 +1,7 @@
+Call-a-Crawl by Webline Cloud — third-party software
+
+The Community License covers the author's work only. Other software remains under its own terms.
+
+Standard edition installs dependencies using package-lock.json. Standalone editions include Node.js and its notices in bin/NODE-LICENSE.txt. Installed packages include upstream notices under node_modules. Additional notices are included below in release archives. Browsers installed separately retain their own terms.
+
+Source checkout users can generate the release inventory by running npm ci and npm prune --omit=dev in crawler, then python .github/package.py Standard from the repository root.
