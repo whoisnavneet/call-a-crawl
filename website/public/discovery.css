@@ -1,0 +1,27 @@
+header nav{flex-wrap:wrap;gap:clamp(8px,1vw,16px)}
+#find-site{font-size:.88rem;padding:7px 12px}
+#lookup{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:18px;width:min(600px,94vw);max-height:78vh;padding:24px}
+#lookup::backdrop{background:#081817ac}
+#lookup form{float:right}
+#lookup input{margin-top:16px}
+#hits a,.next-steps a{display:block;border-top:1px solid var(--line);padding:12px 0;text-decoration:none}
+#hits small{display:block}
+.start-path,.next-steps{margin-block:36px;text-align:left}
+.start-path>div,.hub-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(198px,100%),1fr));gap:12px;align-items:end}
+.start-path a{display:grid;gap:8px;align-self:stretch;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;text-decoration:none;font-size:.94rem}
+.start-path strong{color:var(--text);font-size:1.1rem}
+.start-path a:hover{border-color:var(--accent)}
+.hub-controls label,#inquiry label{display:grid;gap:8px;min-width:0}
+.hub-controls :is(select,input),#inquiry :is(select,input,textarea),#lookup input{width:100%;min-width:0;padding:12px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:9px}
+#inquiry label{margin-bottom:16px}
+#inquiry textarea{resize:vertical}
+#draft{white-space:pre-wrap;margin-top:14px}
+#planner output{grid-column:1/-1;font-weight:650;color:var(--accent)}
+.resource-img{max-width:100%;height:auto;border-radius:12px}
+#answers details,#options section{padding:16px 0;border-bottom:1px solid var(--line);scroll-margin-top:100px}
+#answers summary{cursor:pointer;font-weight:650;line-height:1.45}
+#answers details[open]{padding:18px;background:var(--card);border-radius:12px}
+#answers [hidden],#options [hidden]{display:none!important}
+#answers h2{font-size:1.5rem}
+:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+@media(max-width:900px){header nav{order:4;width:100%;display:flex;flex-wrap:wrap;justify-content:flex-start}header nav a{padding:8px 3px}header{gap:8px}#find-site{margin-left:auto}header .brand{margin-right:auto}}

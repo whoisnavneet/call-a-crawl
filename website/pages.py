@@ -1,3 +1,4 @@
+import resources
 from manual import handbook
 from search_tools import directory, render_tools
 from upgrade import upgrade, upgrade_link
@@ -43,15 +44,17 @@ def page(slug,title,desc,content,script='',hero=False):
     if slug == 'features':
         schema[-1]['screenshot']=[url+'/screens/'+key+'.webp' for key in previews.values()]
     if slug == 'compare':
-        schema[-1].update(dateModified='2026-12-18',publisher=publisher,author=publisher,
+        schema[-1].update(dateModified='2026-12-30',publisher=publisher,author=publisher,
                           about=[{'@type':'SoftwareApplication','name':name} for name in [product,'Screaming Frog SEO Spider','Firecrawl']])
     if slug == 'docs':
         schema.append({'@type':'TechArticle','headline':title,'description':desc,'url':url+path,
                        'image':[url+'/screens/'+key+'.webp' for key in screens], 'publisher':publisher,'author':creator})
     if slug == 'case-study':
         schema.append({'@type':'Article','headline':title,'description':desc,'url':url+path,'datePublished':'2026-12-18','publisher':publisher,'author':creator,'image':[url+'/screens/workspace.webp',url+'/screens/audit.webp']})
-    if slug == 'faq':
-        schema.append({'@type':'FAQPage','mainEntity':[{'@type':'Question','name':q,'acceptedAnswer':{'@type':'Answer','text':a}} for q,a in FAQ]})
+    if slug in resources.pages:
+        schema.append({'@type':'Article','headline':title,'description':desc,'url':url+path,'publisher':publisher,'author':creator,'image':url+'/screens/'+resources.pages[slug][2]+'.webp'})
+    if slug=='crawler':
+        schema.append({'@type':'Service','name':'Call-a-Crawl online website crawl','provider':publisher,'url':url+path,'description':desc})
     if slug and slug!='404':
         schema.append({'@type':'BreadcrumbList','itemListElement':[{'@type':'ListItem','position':1,'name':'Home','item':url+'/'},{'@type':'ListItem','position':2,'name':title,'item':url+path}]})
     if is_tool:
@@ -61,11 +64,7 @@ def page(slug,title,desc,content,script='',hero=False):
         schema.append({'@type':'WebApplication','name':title,'url':url+path,'description':desc,
                        'publisher':publisher,'applicationCategory':'DeveloperApplication','operatingSystem':'Web browser',
                        'offers':{'@type':'Offer','price':'0','priceCurrency':'USD'}})
-    nav=''.join(f'<a href="/{s}/"'+(' aria-current="page"' if slug==s else '')+'>'+name+'</a>' for s,name in [('crawler','Crawler'),('tools','Tools'),('features','Features'),('docs','Docs'),('download','Download ↓')])
-    if not slug:
-        question='Does pasted HTML leave my browser?'
-        answer='No. Pasted HTML is analyzed locally. URL scans require a separate request to the online service.'
-        schema.append({'@type':'FAQPage','mainEntity':[{'@type':'Question','name':question,'acceptedAnswer':{'@type':'Answer','text':answer}}]})
+    nav=''.join(f'<a href="/{s}/"'+(' aria-current="page"' if slug==s else '')+'>'+name+'</a>' for s,name in [('crawler','Crawler'),('tools','Tools'),('features','Features'),('docs','Docs'),('alternatives','Alternatives'),('faq','FAQ'),('download','Download ↓')])
     js=f'<script src="/{script}.js?v=106" defer></script>' if script else ''
     if script=='app':
         js=js.replace('?v=106','?v=107')
@@ -79,7 +78,7 @@ def page(slug,title,desc,content,script='',hero=False):
         content=homepage(form+'</form>',rest)
     elif hero:
         form,rest=content.split('</form>',1)
-        content=f'<div class="opening"><div>{intro}{form}</form></div>{site_map()}</div>'+rest
+        content=f'<div class="trail"><a href="/">Home</a> / {escape(title)}</div><div class="opening"><div>{intro}{form}</form></div>{site_map()}</div>'+rest
     else:
         trail=f'<a href="/">Home</a> / {escape(title)}' if slug!='404' else ''
         if is_tool:
@@ -93,10 +92,10 @@ def page(slug,title,desc,content,script='',hero=False):
 <meta property="og:title" content="{escape(label)}"><meta property="og:type" content="website"><meta property="og:url" content="{url+path}"><meta property="og:description" content="{escape(desc)}">
 <meta name="twitter:card" content="summary"><meta name="twitter:title" content="{escape(label)}"><meta name="twitter:description" content="{escape(desc)}">
 <script type="application/ld+json">{json.dumps({'@context':'https://schema.org','@graph':schema})}</script>
-<script src="/config.js?v=106" defer></script><script src="/common.js?v=106" defer></script>{js}</head>
-<body><header><a class="brand" href="/"><b aria-hidden="true">◈</b><span>Call-a-Crawl</span><small>by Webline Cloud</small></a><nav>{nav}</nav><button id="theme" aria-label="Toggle light or dark mode">Theme</button></header>
-<main><article class="{'hero' if hero else 'content'}{(' '+layout) if layout else ''}">{content}</article></main>
-<footer><a class="footer-brand" href="https://webline.cloud/">Call-a-Crawl <small>by Webline Cloud</small></a><a href="/about/">About</a><a href="/compare/">Compare crawlers</a><a href="/get-started/">Get started</a><a href="/troubleshooting/">Troubleshooting</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/changelog/">Changelog</a><a href="/status/">Status</a><a href="/sitemap/">Sitemap</a><a href="mailto:info@webline.cloud">Contact</a></footer></body></html>'''
+<link rel="stylesheet" href="/discovery.css?v=1"><script defer src="/discovery.js?v=1"></script><script src="/config.js?v=106" defer></script><script src="/common.js?v=106" defer></script>{js}</head>
+<body><header><a class="brand" href="/"><b aria-hidden="true">◈</b><span>Call-a-Crawl</span><small>by Webline Cloud</small></a><nav aria-label="Main">{nav}</nav><button id="find-site" aria-label="Search guides and questions">Search</button><button id="theme" aria-label="Toggle light or dark mode">Theme</button></header>
+<dialog id="lookup" aria-label="Site search"><form method="dialog"><button>Close</button></form><label>Search Call-a-Crawl<input type="search" id="lookup-text" placeholder="Try audit, migration or pricing" autofocus></label><p id="match-count" role="status"></p><div id="hits"></div></dialog><main><article class="{'hero' if hero else 'content'}{(' '+layout) if layout else ''}">{content}{resources.related(slug)}</article></main>
+<footer><a class="footer-brand" href="https://webline.cloud/">Call-a-Crawl <small>by Webline Cloud</small></a><a href="/about/">About</a><a href="/compare/">Compare crawlers</a><a href="/get-started/">Get started</a><a href="/troubleshooting/">Troubleshooting</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/changelog/">Changelog</a><a href="/status/">Status</a><a href="/sitemap/">Sitemap</a><a href="mailto:info@webline.cloud">Email</a><a href="/contact/">Support &amp; feedback</a><a href="/seo-audit-guide/">SEO checklist</a></footer></body></html>'''
     if slug == 'docs':
         markup = markup.replace('</head>', '<link rel="stylesheet" href="/upgrade.css"><link rel="stylesheet" href="/docs.css"><script src="/docs.js" defer></script></head>')
     if slug == 'upgrade':
@@ -137,7 +136,7 @@ online_guide='''<p>Choose <a href="/">Analyze SEO</a> to check one page or <a hr
 page('docs','Call-a-Crawl documentation','Install the desktop crawler, run an SEO audit, troubleshoot errors and use the REST API, CLI and beta MCP server.',handbook(release,online_guide))
 page('upgrade','Upgrade Call-a-Crawl','Move your desktop crawl history to a newer build while keeping the original database ready for rollback.',upgrade)
 page('case-study',CASE_TITLE,CASE_DESC,CASE_BODY)
-page('faq',FAQ_TITLE,FAQ_DESC,FAQ_BODY)
+index_questions=resources.generate(page,root,links)
 page('privacy','Privacy and data rights','Browser tools and pasted HTML checks process your input locally.','''<h2>Online scans</h2><p>Online scans check the public website you enter. We keep limited service and security records to protect the scanner and manage daily limits, but do not store scanned page HTML in our database. Saved examples are previously generated reports. Avoid entering private or confidential URLs.</p><h2>Downloads and storage</h2><p>We count app download button clicks in aggregate, without tracking cookies. Verified ZIP requests are counted separately. Email is optional and saved only with your consent. GitHub and Cloudflare handle their own service data. Cloudflare Web Analytics measures aggregate traffic without tracking cookies.</p><h2>Cookies and preferences</h2><p>Essential security and consent storage keep the site working. You can accept or reject optional preference storage (such as saving your theme) and change your choice using Cookie settings in the footer. Rejecting optional storage does not block scans or downloads.</p><h2>Access, correction and deletion</h2><p>Contact <a href="mailto:info@webline.cloud">info@webline.cloud</a> from the registered email. Never include passwords. Desktop data stays on your machine unless you configure external services or share reports.</p>''')
 page('terms','Terms of use','Only inspect websites you are authorized to access.','''<p>Respect robots.txt, website terms, access controls and shared limits. Do not submit secrets, probe private networks or attempt to bypass restrictions. Results are informational and may be incomplete.</p><h2>Desktop license</h2><p>Free personal and commercial use. Redistribution of the author’s code requires written permission. Third-party licenses apply separately. See LICENSE.txt in the ZIP for copyright and license details.</p>''')
 page('about','About Call-a-Crawl','Call-a-Crawl helps site owners, developers and SEO teams inspect websites.','<p>Inspect a page in your browser or keep detailed crawl history locally with the desktop application.</p><a href="'+repo+'">Project on GitHub</a>')
@@ -150,6 +149,8 @@ groups = {
     'Crawl and audit': ['/', '/crawler/', '/features/', '/compare/', '/case-study/'],
     'Install and use': ['/download/', '/get-started/', '/docs/', '/upgrade/', '/troubleshooting/', '/faq/'],
     'SEO tools': [path for path in links if path.startswith('/tools/')],
+    'Learn and plan': ['/first-crawl/', '/seo-audit-guide/', '/migration-checklist/', '/extraction-guide/', '/crawl-planner/'],
+    'Choose a crawler': ['/alternatives/', '/screaming-frog-alternative/', '/firecrawl-alternative/'],
     'Project and policies': ['/about/', '/changelog/', '/status/', '/privacy/', '/terms/'],
 }
 listed = [path for group in groups.values() for path in group]
@@ -171,6 +172,7 @@ for heading, paths in groups.items():
 directory += '</div><p><a href="/sitemap.xml">View the XML sitemap</a></p>'
 page('sitemap','Sitemap','Find the online crawler, desktop downloads, setup guides, SEO tools and project information.',directory)
 publish_beta(root)
+resources.build_index(root,links,index_questions)
 
 urlset = ET.Element('urlset', xmlns='http://www.sitemaps.org/schemas/sitemap/0.9')
 for path in links:

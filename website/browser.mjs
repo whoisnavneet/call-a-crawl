@@ -18,8 +18,9 @@ try{
  for(const width of [360,1366]){
   const page=await browser.newPage({viewport:{width,height:850}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  for(const path of ['/','/crawler/','/tools/','/tools/meta-tag-checker/','/tools/robots-txt-checker/','/tools/xml-sitemap-checker/','/tools/http-header-checker/','/tools/redirect-checker/','/docs/','/upgrade/','/get-started/','/about/','/privacy/','/terms/','/status/','/download/','/changelog/','/404.html','/compare/','/features/','/troubleshooting/','/case-study/','/faq/','/sitemap/']){
-   await page.goto(base+path);
+  await page.route('https://challenges.cloudflare.com/**',route=>route.abort());
+  for(const path of ['/','/crawler/','/tools/','/tools/meta-tag-checker/','/tools/robots-txt-checker/','/tools/xml-sitemap-checker/','/tools/http-header-checker/','/tools/redirect-checker/','/docs/','/upgrade/','/get-started/','/about/','/privacy/','/terms/','/status/','/download/','/changelog/','/404.html','/compare/','/features/','/troubleshooting/','/case-study/','/faq/','/first-crawl/','/seo-audit-guide/','/migration-checklist/','/extraction-guide/','/crawl-planner/','/alternatives/','/contact/','/firecrawl-alternative/','/screaming-frog-alternative/','/sitemap/']){
+   console.log(width,path);await page.goto(base+path);
    assert.equal(await page.locator('footer a[href="/sitemap/"]').count(),1);
    if(path==='/sitemap/'){
     const urls=await page.locator('#site-directory a').evaluateAll(items=>items.map(a=>a.pathname));
@@ -153,12 +154,41 @@ try{
    }
    if(path==='/features/') assert.ok(await page.locator('#comparison-automation').isVisible());
    if(path==='/case-study/') assert.ok(await page.locator('a[href="/reports/isitfree.webline.cloud.json"]').isVisible());
+   if(path==='/first-crawl/'){
+    await page.click('#find-site');
+    await page.fill('#lookup-text','migration');
+    await page.waitForSelector('#hits a[href="/migration-checklist/"]');
+    await page.keyboard.press('Escape');
+   }
+   if(path==='/crawl-planner/'){
+    await page.click('#planner button');
+    assert.match(await page.innerText('#planner output'),/^600 seconds/);
+   }
+   if(path==='/contact/'){
+    await page.fill('#inquiry textarea','Check & review <this> example');
+    await page.click('#inquiry button');
+    assert.match(await page.getAttribute('#draft a','href'),/^mailto:info@webline.cloud.*%26.*%3Cthis%3E/);
+   }
+   if(path==='/alternatives/'){
+    await page.selectOption('#need','start');
+    await page.selectOption('#budget','paid');
+    assert.equal(await page.locator('[data-fit]:visible').count(),0);
+    await page.selectOption('#budget','free');
+    assert.equal(await page.locator('[data-fit]:visible').count(),1);
+   }
    if(path==='/faq/'){
+    await page.selectOption('#topic',{index:1});
+    await page.selectOption('#order',{index:1});
+    const n=await page.locator('#answers details:visible').count();
+    assert.ok(n>0&&n<113);
+    await page.click('#reset-q');
     const pairs=await page.locator('article details').evaluateAll(items=>items.map(item=>[item.querySelector('summary').textContent,item.querySelector('p').textContent]));
-    assert.equal(pairs.length,29);
+    assert.equal(pairs.length,113);
     assert.equal(new Set(pairs.map(([q])=>q)).size,pairs.length);
-    const schema=await page.locator('script[type="application/ld+json"]').evaluateAll(nodes=>nodes.flatMap(n=>JSON.parse(n.textContent)['@graph']).find(x=>x['@type']==='FAQPage'));
-    assert.deepEqual(schema.mainEntity.map(x=>[x.name,x.acceptedAnswer.text]),pairs);
+    await page.fill('#question','Markdown');
+    assert.ok(await page.locator('#answers details:visible').count()>0);
+    await page.click('#reset-q');
+    assert.equal(await page.locator('#answers details:visible').count(),113);
    }
    if(path==='/compare/'){
     assert.equal(await page.locator('.matrix tbody tr').count(),11);
@@ -175,10 +205,10 @@ try{
     assert.equal(await shots.count(),path==='/docs/'?17:7);
     await shots.evaluateAll(images=>Promise.all(images.map(img=>{img.loading='eager';return img.decode()})));
     await page.locator('.shot-open').first().click();
-    await page.click('dialog button:first-of-type');
-    assert.ok(await page.isVisible('dialog .zoomed'));
+    await page.click('.shot-dialog button:first-of-type');
+    assert.ok(await page.isVisible('.shot-dialog .zoomed'));
     await page.keyboard.press('Escape');
-    assert.equal(await page.isVisible('dialog'),false);
+    assert.equal(await page.isVisible('.shot-dialog'),false);
    }
    if(path==='/'||path==='/crawler/'){
     let calls=0;
@@ -265,7 +295,7 @@ try{
     await page.getByRole('button',{name:/^Issues/}).click();
     assert.match(await page.innerText('#report'),/duplicate title/);
     await page.getByRole('button',{name:/^Pages/}).click();
-    await page.fill('input[type=search]','skip');
+    await page.fill('input[type=search]:visible','skip');
     assert.equal(await page.locator('tbody tr:visible').count(),1);
     await page.click('.page-link:visible');
     assert.match(await page.innerText('.detail'),/Restricted by robots/);

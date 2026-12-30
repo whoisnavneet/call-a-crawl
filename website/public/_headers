@@ -11,3 +11,11 @@
   Cache-Control: no-cache
 /style.css
   Cache-Control: no-cache
+/find.json
+  Cache-Control: public, max-age=300
+/discovery.js
+  Cache-Control: no-cache
+/discovery.css
+  Cache-Control: no-cache
+/screens/*
+  Cache-Control: public, max-age=604800
