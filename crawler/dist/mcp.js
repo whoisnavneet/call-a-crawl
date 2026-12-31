@@ -88,7 +88,7 @@ export async function runMcp(args) {
                 method:string, outcome:string, minDepth:count, maxDepth:count, minWords:count, maxWords:count }, ['crawlId']),
         tool('crawl_history','Trend of up to 30 crawls with the same seed URL.', id, ['crawlId']),
         tool('compare_crawls','Compare to an earlier crawl. Supply pageUrl for a word diff.',
-            { ...id, ...paging, baseline:string, pageUrl:{ ...string,maxLength:4096 } }, ['crawlId','baseline']),
+            { ...id, ...paging, baseline:string, alignOrigins:{type:'boolean'}, pageUrl:{ ...string,maxLength:4096 } }, ['crawlId','baseline']),
         tool('list_crawls', 'List saved and session crawls, newest first per database. Pagination applies to each.', paging),
         tool('crawl_status', 'Read state and page counts for a crawl.', id, ['crawlId']),
         tool('crawl_segments', 'Aggregate pages by directory, hostname, status, depth or outcome. Optional literal search in URL and Markdown.',

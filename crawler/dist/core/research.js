@@ -1,3 +1,5 @@
+import { indexability } from './auditor.js';
+import { auditScore } from './store.js';
 import { RE2JS } from 're2js';
 import { diffWordsWithSpace } from 'diff';
 
@@ -62,28 +64,65 @@ export function history(db,id) {
     const totals = db.prepare(`SELECT count(*) pages,count(*) FILTER (WHERE status_code>=400) errors,
         coalesce(sum(json_extract(data,'$.wordCount')),0) words,round(avg(json_extract(data,'$.durationMs'))) avgMs
         FROM pages WHERE crawl_id=?`);
-    const findings = db.prepare(`SELECT count(*) issues, count(*) FILTER (WHERE severity IN ('critical','high')) urgent
-        FROM audit_findings WHERE crawl_id=?`);
-    return list.reverse().map(c => ({...c,...totals.get(c.id),...findings.get(c.id)}));
+    const findings = db.prepare(`SELECT severity,count(*) n FROM audit_findings WHERE crawl_id=? GROUP BY severity`);
+    return list.reverse().map(c => {
+        const metrics = totals.get(c.id);
+        const rows = findings.all(c.id);
+        const counts = Object.fromEntries(rows.map(row => [row.severity,row.n]));
+        return {...c,...metrics,issues:rows.reduce((n,r)=>n+r.n,0),urgent:(counts.critical||0)+(counts.high||0),
+            healthScore:c.state === 'completed' && metrics.pages ? auditScore(metrics.pages,counts) : null};
+    });
 }
 
-export function comparePages(db, current, { baseline, offset=0, limit=20, pageUrl }) {
+export function comparePages(db, current, { baseline, offset=0, limit=20, pageUrl, alignOrigins=false }) {
     range(limit,1,50); range(offset,0,10000000);
-    if (!baseline || !db.prepare('SELECT id FROM crawls WHERE id=?').get(baseline)) throw Error('Unknown baseline');
+    if (typeof alignOrigins !== 'boolean') throw Error('Invalid alignment option');
+    const options = db.prepare('SELECT options FROM crawls WHERE id=?');
+    if (!baseline || !options.get(baseline)) throw Error('Unknown baseline');
+    const origin = id => new URL(JSON.parse(options.get(id).options).startUrl).origin;
+    const from = alignOrigins && origin(baseline);
+    const to = alignOrigins && origin(current);
+    const align = url => from && url?.startsWith(from + '/') ? to + url.slice(from.length) : url;
     const get = db.prepare('SELECT data FROM pages WHERE crawl_id=? AND url=?');
-    const pages = db.prepare(`SELECT url FROM pages WHERE crawl_id=? UNION SELECT url FROM pages WHERE crawl_id=? ORDER BY url`);
+    const links = db.prepare('SELECT to_url FROM links WHERE crawl_id=? AND from_url=? AND internal=1 ORDER BY to_url');
+    const pages = db.prepare('SELECT url FROM pages WHERE crawl_id=? ORDER BY url');
+    const previous = new Map();
+    for (const {url} of pages.iterate(baseline)) {
+        const key = align(url);
+        if (previous.has(key)) throw Error('Ambiguous staging paths. Disable origin alignment.');
+        previous.set(key,url);
+    }
+    const urls = pageUrl ? [pageUrl] : [...new Set([...previous.keys(),...pages.all(current).map(p=>p.url)])].sort();
     const counts = { added:0, removed:0, changed:0, unchanged:0 };
     let total = 0;
     const changes = [];
     const read = (id,url) => JSON.parse(get.get(id,url)?.data ?? 'null');
-    for (const {url} of pageUrl ? [{url:pageUrl}] : pages.iterate(current,baseline)) {
-        const a=read(baseline,url), b=read(current,url);
+    for (const url of urls) {
+        const a=read(baseline,previous.get(url) ?? url), b=read(current,url);
+        if (a && alignOrigins && a.canonical) a.canonical = align(a.canonical);
+        if (a && b) {
+            a.indexability = indexability({...a, url:align(a.url), finalUrl:align(a.finalUrl)});
+            b.indexability = indexability(b);
+            if (a.seo?.schemaHash && b.seo?.schemaHash) {
+                a.structuredData = a.seo.schemaHash;
+                b.structuredData = b.seo.schemaHash;
+            }
+        }
         if (!a && !b) throw Error('Unknown URL');
         const modified = {};
-        for (const key of ['statusCode','title','canonical','description','h1','robots','wordCount','internalLinks','externalLinks','depth']) {
+        for (const key of ['statusCode','title','canonical','description','h1','robots','wordCount','internalLinks','externalLinks','depth','indexability','structuredData']) {
             if (JSON.stringify(a?.[key]) !== JSON.stringify(b?.[key]))
                 modified[key] = [a?.[key] ?? null,b?.[key] ?? null].map(v => Array.isArray(v) ? v.join(' | ').slice(0,400)
                     : typeof v === 'string' ? v.slice(0,400) : v);
+        }
+        if (a && b) {
+            const before = new Set(links.all(baseline,a.url).map(l=>align(l.to_url)));
+            const after = new Set(links.all(current,b.url).map(l=>l.to_url));
+            const removed = [...before].filter(u=>!after.has(u));
+            const added = [...after].filter(u=>!before.has(u));
+            if (removed.length || added.length)
+                modified.destinations = { removed:removed.slice(0,20), added:added.slice(0,20),
+                    removedCount:removed.length, addedCount:added.length };
         }
         const textChanged = a?.markdown !== b?.markdown;
         const kind = !a ? 'added' : !b ? 'removed' : textChanged || Object.keys(modified).length ? 'changed' : 'unchanged';

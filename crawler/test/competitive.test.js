@@ -102,3 +102,22 @@ test('self links do not hide orphans, redirect sources and confirmed errors are 
     for (const key of ['SEO_BROKEN_INTERNAL_LINK','SEO_BROKEN_EXTERNAL_LINK','INTERNAL_REDIRECT','REDIRECT_LOOP'])
         assert.equal(rows.filter(f=>f.issueId===key).length,1,key);
 });
+
+import { comparePages, history } from '../dist/core/research.js';
+test('compare link swaps, schema and indexability across staging while preserving absolute mode',t=>{
+    const db=fixture(t);
+    const live='https://live.example/';
+    db.createCrawl('b',{startUrl:live},'completed');
+    db.savePage('a',page('',{canonical:root,seo:{schemaHash:'one'}}));
+    db.savePage('b',page('',{url:live,canonical:live,seo:{schemaHash:'two'},xRobotsTag:'noindex'}));
+    db.addLinks('a',root,[root+'keep',root+'lost'],[]);
+    db.addLinks('b',live,[live+'keep',live+'new'],[]);
+    assert.equal(comparePages(db.db,'b',{baseline:'a'}).counts.added,1);
+    const diff=comparePages(db.db,'b',{baseline:'a',alignOrigins:true}).changes[0];
+    assert.deepEqual(diff.modified.destinations.removed,[live+'lost']);
+    assert.deepEqual(diff.modified.destinations.added,[live+'new']);
+    assert.deepEqual(diff.modified.indexability,['candidate','noindex']);
+    assert.deepEqual(diff.modified.structuredData,['one','two']);
+    assert.equal(diff.modified.canonical,undefined);
+    assert.equal(history(db.db,'b')[0].healthScore,db.getAuditSummary('b').healthScore);
+});

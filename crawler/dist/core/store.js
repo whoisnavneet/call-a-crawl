@@ -600,24 +600,12 @@ export class Store {
             links: 0,
             security: 0,
         };
-        let penalty = 0;
         for (const f of all) {
             if (bySeverity[f.severity] !== undefined)
                 bySeverity[f.severity] += f.n;
             byCategory[f.category] = (byCategory[f.category] ?? 0) + f.n;
-            if (f.severity === 'critical')
-                penalty += f.n * 10;
-            else if (f.severity === 'high')
-                penalty += f.n * 5;
-            else if (f.severity === 'medium')
-                penalty += f.n * 2;
-            else if (f.severity === 'low')
-                penalty += f.n * 0.5;
         }
-        const penaltyPerPage = evaluatedPages > 0 ? penalty / evaluatedPages : 0;
-        const healthScore = evaluatedPages > 0
-            ? Math.max(0, Math.min(100, Math.round(100 - penaltyPerPage * 8)))
-            : 100;
+        const healthScore = auditScore(evaluatedPages, bySeverity);
         return {
             crawlId,
             healthScore: Math.min(100, Math.max(0, healthScore)),
@@ -1334,4 +1322,10 @@ export class Store {
     updateScheduleRun(id, lastRunAt, nextRunAt, crawlId, status) {
         this.run('UPDATE schedules SET last_run_at=?, next_run_at=?, last_crawl_id=?, last_status=?, updated_at=? WHERE id=?', lastRunAt, nextRunAt, crawlId, status, new Date().toISOString(), id);
     }
+}
+
+export function auditScore(pages, counts) {
+    const penalty = 10 * (counts.critical || 0) + 5 * (counts.high || 0)
+        + 2 * (counts.medium || 0) + 0.5 * (counts.low || 0);
+    return pages ? Math.max(0, Math.round(100 - penalty / pages * 8)) : 100;
 }
