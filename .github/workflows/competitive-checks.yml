@@ -1,0 +1,40 @@
+name: Desktop compatibility checks
+on:
+  push:
+    branches: [dev/competitive-seo]
+    paths:
+      - 'crawler/dist/**'
+      - 'crawler/public/**'
+      - 'crawler/test/**'
+      - '.github/workflows/competitive-checks.yml'
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: crawler
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm test
+        env:
+          TEST_PDF: "1"
+      - run: node test/seo-browser.mjs
+      - run: node ../.github/desktop-ui.mjs
+      - if: runner.os == 'Linux'
+        run: node test/page-benchmark.mjs
+      - if: runner.os == 'Linux'
+        run: node test/owned-site.mjs
