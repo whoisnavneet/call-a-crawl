@@ -105,6 +105,18 @@ try {
         field.dispatchEvent(new Event('input'));
     });
     await page.waitForFunction(()=>document.querySelectorAll('#pages tr').length===1);
+    await page.locator('#pages tr').first().dispatchEvent('contextmenu',{clientX:80,clientY:140});
+    assert.ok(await page.isVisible('#row-filter'));
+    await page.click('#row-filter');
+    assert.match(await page.inputValue('#filter-search'),/111$/);
+    await page.evaluate(()=>{
+        const depth=document.getElementById('maxDepth');
+        depth.value=7;
+        depth.dispatchEvent(new Event('change'));
+        depth.value=2;
+        document.getElementById('restore-limits').click();
+    });
+    assert.equal(await page.inputValue('#maxDepth'),'7');
     const fixture=createServer((req,res)=>{
         res.setHeader('content-type','text/html');
         const signedIn=req.headers.cookie==='session=fixture';

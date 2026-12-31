@@ -653,11 +653,11 @@ export function buildServer(manager, port = 3001, options = {}) {
                 return reply.code(500).send({ error: `Failed to generate PDF: ${e.message}` });
             }
         }
-        const out = exportCrawl(manager.store, id, format);
+        const out = exportCrawl(manager.store, id, format, true);
         return reply
             .header('content-disposition', `attachment; filename="crawl-${id.slice(0, 8)}.${out.extension}"`)
             .type(out.contentType)
-            .send(out.body);
+            .send(out.body?.[Symbol.asyncIterator] ? Readable.from(out.body) : out.body);
     });
     app.get('/api/crawls/:id/report', async (req, reply) => {
         const { id } = req.params;

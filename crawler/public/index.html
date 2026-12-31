@@ -650,6 +650,11 @@ main>* { min-width:0; }
         <label style="grid-auto-flow:column;align-items:center;gap:6px;width:fit-content" class="local-basic">
           <input type="checkbox" id="use-basic-auth"> Use configured HTTPS Basic profile (personal mode only)
         </label>
+        <div class="row local-basic">
+          <label>Project name<input id="project-name" maxlength="80" placeholder="Optional"></label>
+          <button class="btn-sm" type="button" id="restore-limits" disabled title="Numeric limits autosave only in this browser tab">Restore last limits</button>
+          <small id="limits-note" role="status"></small>
+        </div>
         <label><input type="checkbox" id="list-only"> Start URL and listed seeds only</label>
         <div class="row">
           <label>Include URLs <input id="include-pattern" maxlength="256" placeholder="RE2, e.g. /products/"></label>
@@ -989,6 +994,12 @@ main>* { min-width:0; }
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:12px">
         <div class="row" style="align-items:center;gap:10px">
           <b style="font-size:14px">Results Explorer</b>
+          <small>Press / to search · Right-click a row for actions</small>
+          <div popover id="page-actions" style="position:fixed;margin:0;padding:8px;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:8px">
+            <button id="row-inspect" class="btn-sm">Inspect page</button>
+            <button id="row-copy" class="btn-sm">Copy URL</button>
+            <button id="row-filter" class="btn-sm">Filter to URL</button>
+          </div>
           <span class="tag" id="filter-badge">Showing 0 / 0 pages</span>
         </div>
         <div class="row" style="align-items:center;gap:6px">
@@ -2087,6 +2098,30 @@ function setPresetActive(id) {
   $(id)?.classList.add('active');
 }
 
+// Only store numeric limits in the current tab. Restoring them is always explicit.
+const limitFields=['maxPages','maxDepth','delayMs','concurrency','minJitterMs','maxJitterMs','maxRetries'];
+const limitsKey='cac.lastLimits';
+function saveLimits() {
+  if (document.body.classList.contains('team')) return;
+  try {
+    if (!limitFields.every(id=>$(id).value && $(id).checkValidity())) return;
+    sessionStorage.setItem(limitsKey,JSON.stringify(limitFields.map(id=>$(id).value)));
+    $('restore-limits').disabled=false;
+    $('limits-note').textContent='Limits saved for this tab.';
+  } catch {}
+}
+try { $('restore-limits').disabled=!sessionStorage.getItem(limitsKey); } catch {}
+for (const id of limitFields) $(id).addEventListener('change',saveLimits);
+for (const id of ['preset-quick','preset-standard','preset-deep']) $(id).addEventListener('click',saveLimits);
+$('restore-limits').onclick=()=>{
+  try {
+    const values=JSON.parse(sessionStorage.getItem(limitsKey));
+    limitFields.forEach((id,i)=>$(id).value=values[i]);
+    setPresetActive('');
+    $('limits-note').textContent='Review the restored limits before starting.';
+  } catch { $('limits-note').textContent='Saved limits unavailable.'; }
+};
+
 // Crawls List
 async function refreshList(select) {
   const { crawls } = await api('/crawls');
@@ -2373,7 +2408,7 @@ async function refresh(force = false) {
     const statusClass = (p.statusCode || 0) >= 400 ? 'tag-bad' : (p.statusCode || 0) >= 300 ? 'tag-warn' : 'tag-green';
     const outcomeClass = p.outcome === 'success' ? 'success' : p.outcome === 'error' ? 'error' : p.outcome === 'challenge' ? 'challenge' : 'rate_limited';
     return `
-      <tr class="pg" data-page-url="${esc(p.url)}">
+      <tr class="pg" tabindex="0" data-page-url="${esc(p.url)}">
         <td class="url" title="${esc(p.url)}">${esc(p.url)}</td>
         <td><span class="tag ${statusClass}">${p.statusCode ?? '—'}</span></td>
         <td class="${outcomeClass}">${esc(p.outcome)}</td>
@@ -2393,6 +2428,26 @@ $('pages').addEventListener('click', event => {
   const row = event.target.closest('tr[data-page-url]');
   if (row) inspectPage(row.dataset.pageUrl);
 });
+const rowActions=$('page-actions');
+$('pages').addEventListener('contextmenu',event=>{
+  const row=event.target.closest('tr[data-page-url]');
+  if (!row || !rowActions.showPopover || event.shiftKey) return;
+  event.preventDefault();
+  const url=row.dataset.pageUrl;
+  rowActions.showPopover();
+  rowActions.style.left=Math.max(0,Math.min(event.clientX,innerWidth-rowActions.offsetWidth))+'px';
+  rowActions.style.top=Math.max(0,Math.min(event.clientY,innerHeight-rowActions.offsetHeight))+'px';
+  $('row-inspect').onclick=()=>{ rowActions.hidePopover(); inspectPage(url); };
+  $('row-filter').onclick=()=>{ rowActions.hidePopover(); $('filter-search').value=url; reloadResults(); };
+  $('row-copy').onclick=async()=>{
+    rowActions.hidePopover();
+    try { await navigator.clipboard.writeText(url); }
+    catch { $('filter-badge').textContent='Clipboard unavailable. Select the URL to copy it.'; }
+  };
+});
+$('pages').addEventListener('keydown',event=>{
+  if (event.key==='Enter' && event.target.dataset.pageUrl) inspectPage(event.target.dataset.pageUrl);
+});
 function reloadResults(offset = 0) {
   pageOffset = offset;
   ++pageVersion;
@@ -2405,6 +2460,8 @@ for (const id of ['filter-search','filter-status','filter-outcome','filter-metho
   $(id).addEventListener('input', () => reloadResults());
 const resultTable = $('pages').closest('table');
 resultTable.parentElement.style.resize = 'vertical';
+resultTable.parentElement.style.maxHeight = '80vh';
+resultTable.parentElement.style.minHeight = '90px';
 const columnStyle = document.createElement('style');
 document.head.append(columnStyle);
 const columnKey = 'cac.table.hidden';
@@ -2666,7 +2723,7 @@ async function inspectPage(url) {
           <table>
             <thead><tr><th>Field Name</th><th>Extracted Value</th></tr></thead>
             <tbody>
-              ${cKeys.map(k => `<tr><td><b>${esc(k)}</b></td><td style="word-break:break-all"><code>${esc(cFields[k])}</code></td></tr>`).join('')}
+              ${cKeys.map(k => `<tr><td><b>${esc(k)}</b></td><td style="word-break:break-all"><code>${esc(typeof cFields[k]==='object'?JSON.stringify(cFields[k]):cFields[k])}</code></td></tr>`).join('')}
             </tbody>
           </table>
         </div>
@@ -2710,12 +2767,13 @@ $('start').addEventListener('click', async () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         startUrl: $('url').value.trim(),
+        name: $('project-name').value.trim(),
         maxPages: +$('maxPages').value,
         maxDepth: +$('maxDepth').value,
         concurrency: +$('concurrency').value,
         delayMs: +$('delayMs').value,
-        minJitterMs: +$('minJitterMs')?.value || 1,
-        maxJitterMs: +$('maxJitterMs')?.value || 100,
+        minJitterMs: Number($('minJitterMs').value || 1),
+        maxJitterMs: Number($('maxJitterMs').value || 100),
         respectRobots: $('robots').checked,
         subdomainMode: $('subdomainMode').value,
         maxRetries: +$('maxRetries').value,
@@ -4802,6 +4860,9 @@ function addCustomRuleRow(rule = { name: '', selector: '', type: 'text', attribu
     <select class="crule-type" style="font-size:12px">
       <option value="text" ${rule.type === 'text' ? 'selected' : ''}>Text</option>
       <option value="attribute" ${rule.type === 'attribute' ? 'selected' : ''}>Attribute</option>
+      <option value="products" ${rule.type === 'products' ? 'selected' : ''}>Products + variants</option>
+      <option value="jsonld" ${rule.type === 'jsonld' ? 'selected' : ''}>JSON-LD</option>
+      <option value="opengraph" ${rule.type === 'opengraph' ? 'selected' : ''}>Open Graph</option>
       <option value="source" ${rule.type === 'source' ? 'selected' : ''}>Source RE2</option>
       <option value="html" ${rule.type === 'html' ? 'selected' : ''}>Raw HTML</option>
     </select>
@@ -4811,9 +4872,18 @@ function addCustomRuleRow(rule = { name: '', selector: '', type: 'text', attribu
   `;
   const typeSelect = div.querySelector('.crule-type');
   const attrInput = div.querySelector('.crule-attr');
-  typeSelect?.addEventListener('change', (e) => {
-    attrInput.style.display = e.target.value === 'attribute' ? 'block' : 'none';
-  });
+  function ruleInputs() {
+    const mode=typeSelect.value;
+    const meta=['products','jsonld','opengraph'].includes(mode);
+    const selector=div.querySelector('.crule-sel'), regex=div.querySelector('.crule-regex');
+    selector.disabled=meta || mode==='source';
+    selector.placeholder=selector.disabled?'No selector needed':'CSS selector';
+    regex.disabled=meta;
+    regex.placeholder=mode==='source'?'RE2 required':'Regex (optional)';
+    attrInput.style.display=mode==='attribute'?'block':'none';
+  }
+  typeSelect.addEventListener('change',ruleInputs);
+  ruleInputs();
   container.appendChild(div);
 }
 
@@ -4828,7 +4898,7 @@ function getCustomRules() {
     const type = row.querySelector('.crule-type')?.value || 'text';
     const attribute = row.querySelector('.crule-attr')?.value.trim() || undefined;
     const regex = row.querySelector('.crule-regex')?.value.trim() || undefined;
-    if (name && (type === 'source' ? regex : selector)) {
+    if (name && (['products','jsonld','opengraph'].includes(type) || (type === 'source' ? regex : selector))) {
       rules.push({ name, selector, type, attribute, regex });
     }
   });

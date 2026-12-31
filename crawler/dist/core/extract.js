@@ -124,6 +124,7 @@ export function extractCustomFields(html, rules, document) {
         return result;
     const $ = document ?? cheerio.load(html);
     for (const rule of rules) {
+        if (['products','jsonld','opengraph'].includes(rule.type)) continue;
         if (rule.type === 'source' && rule.name) {
             try {
                 if (!rule.regex || rule.regex.length > 256) throw Error('Invalid source pattern');

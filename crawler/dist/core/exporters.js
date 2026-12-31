@@ -34,13 +34,13 @@ export function csvCell(v) {
         s = `'${s}`;
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
-export function pagesToCsv(pages) {
-    const rows = [CSV_COLUMNS.join(',')];
+export function pagesToCsv(pages, includeHeader = true) {
+    const rows = includeHeader ? [CSV_COLUMNS.join(',')] : [];
     for (const p of pages) {
         const flat = {
             ...p,
-            h1: p.h1.join(' | '),
-            attempts: p.attempts.map((a) => `${a.method}:${a.outcome}:${a.status ?? '-'}`).join(' | '),
+            h1: (p.h1 || []).join(' | '),
+            attempts: (p.attempts || []).map((a) => `${a.method}:${a.outcome}:${a.status ?? '-'}`).join(' | '),
             customFields: p.customFields && Object.keys(p.customFields).length > 0 ? JSON.stringify(p.customFields) : '',
         };
         rows.push(CSV_COLUMNS.map((c) => csvCell(flat[c])).join(','));
@@ -191,18 +191,43 @@ export function buildBundle(store, crawlId) {
         forms,
     };
 }
-export function exportCrawl(store, crawlId, format) {
+const generator = 'Call-a-Crawl by Webline Cloud · Created by Navneet Kumar (https://whoisnavneet.com)';
+const contentTypes = { json:'application/json', csv:'text/csv; charset=utf-8', jsonl:'application/x-ndjson' };
+
+// Iterate by key in short batches so a slow download never holds a live SQLite statement.
+export async function* pageDownload(store, crawlId, format) {
+    const last = store.one('SELECT max(rowid) n FROM pages WHERE crawl_id=?',crawlId).n ?? 0;
+    const meta = {generator,crawl:store.getCrawl(crawlId)};
+    if (format === 'json') yield JSON.stringify(meta).slice(0,-1) + ',"pages":[';
+    if (format === 'csv') yield pagesToCsv([]);
+    let cursor = 0;
+    while (cursor < last) {
+        const rows = store.all(`SELECT rowid AS seq,data FROM pages WHERE crawl_id=? AND rowid>? AND rowid<=?
+            ORDER BY rowid LIMIT 8`,crawlId,cursor,last);
+        if (!rows.length) break;
+        if (format === 'csv') yield pagesToCsv(rows.map(r=>JSON.parse(r.data)),false);
+        else if (format === 'jsonl') yield rows.map(r=>r.data).join('\n')+'\n';
+        else yield (cursor ? ',' : '') + rows.map(r=>r.data).join(',');
+        cursor = rows.at(-1).seq;
+        await new Promise(resolve=>setImmediate(resolve));
+    }
+    if (format === 'json') yield ']}';
+}
+
+export function exportCrawl(store, crawlId, format, stream = false) {
+    if (stream && Object.hasOwn(contentTypes,format))
+        return { body:pageDownload(store,crawlId,format), contentType:contentTypes[format], extension:format };
     switch (format) {
         case 'json':
             return {
-                body: JSON.stringify({ generator: 'Call-a-Crawl by Webline Cloud · Created by Navneet Kumar (https://whoisnavneet.com)', crawl: store.getCrawl(crawlId), pages: store.allPages(crawlId) }, null, 2),
-                contentType: 'application/json',
+                body: JSON.stringify({ generator, crawl: store.getCrawl(crawlId), pages: store.allPages(crawlId) }, null, 2),
+                contentType: contentTypes.json,
                 extension: 'json',
             };
         case 'csv':
-            return { body: pagesToCsv(store.allPages(crawlId)), contentType: 'text/csv; charset=utf-8', extension: 'csv' };
+            return { body: pagesToCsv(store.pageRows(crawlId)), contentType: contentTypes.csv, extension: 'csv' };
         case 'jsonl':
-            return { body: pagesToJsonl(store.allPages(crawlId)), contentType: 'application/x-ndjson', extension: 'jsonl' };
+            return { body: pagesToJsonl(store.allPages(crawlId)), contentType: contentTypes.jsonl, extension: 'jsonl' };
         case 'wcrawl':
             return {
                 body: gzipSync(Buffer.from(JSON.stringify(buildBundle(store, crawlId)))),

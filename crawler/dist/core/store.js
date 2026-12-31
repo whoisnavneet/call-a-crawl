@@ -667,8 +667,8 @@ export class Store {
     compareCrawls(baseCrawlId, targetCrawlId) {
         const baseCrawl = this.getCrawl(baseCrawlId);
         const targetCrawl = this.getCrawl(targetCrawlId);
-        const basePages = this.allPages(baseCrawlId);
-        const targetPages = this.allPages(targetCrawlId);
+        const basePages = this.pageSummaries(baseCrawlId);
+        const targetPages = this.pageSummaries(targetCrawlId);
         const basePageMap = new Map();
         for (const p of basePages)
             basePageMap.set(p.url, p);
@@ -696,7 +696,11 @@ export class Store {
             else {
                 const statusChanged = bp.statusCode !== tp.statusCode;
                 const contentChanged = bp.title !== tp.title || bp.wordCount !== tp.wordCount
-                    || (typeof bp.markdown === 'string' && typeof tp.markdown === 'string' && bp.markdown !== tp.markdown);
+                    || this.one(`SELECT 1 AS changed FROM pages a JOIN pages b ON b.url=a.url
+                        WHERE a.crawl_id=? AND b.crawl_id=? AND a.url=?
+                        AND json_type(a.data,'$.markdown')='text' AND json_type(b.data,'$.markdown')='text'
+                        AND json_extract(a.data,'$.markdown')<>json_extract(b.data,'$.markdown')`,
+                        baseCrawlId,targetCrawlId,url)?.changed === 1;
                 if (statusChanged) {
                     statusChangedCount++;
                     pagesDiff.push({
@@ -874,7 +878,7 @@ export class Store {
         return this.all('SELECT url, depth, status FROM queue WHERE crawl_id=? ORDER BY seq', crawlId);
     }
     findDuplicates(crawlId) {
-        const pages = this.allPages(crawlId);
+        const pages = this.pageRows(crawlId);
         const groups = new Map();
         for (const p of pages) {
             if (p.contentHash && p.statusCode === 200) {
@@ -892,7 +896,7 @@ export class Store {
         return result.sort((a, b) => b.count - a.count);
     }
     listRedirectChains(crawlId) {
-        return this.allPages(crawlId)
+        return this.pageSummaries(crawlId)
             .filter((p) => p.redirectChain && p.redirectChain.length > 0)
             .map((p) => ({
             url: p.url,

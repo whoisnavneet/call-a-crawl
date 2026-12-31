@@ -1,3 +1,4 @@
+import { catalog } from './catalog.js';
 import { reviewMarkup, checkCopy } from './formats.js';
 import { load } from 'cheerio';
 import { createHash } from 'node:crypto';
@@ -477,6 +478,18 @@ export class CrawlEngine {
             // Readability removes navigation and scripts. Give it the document last.
             const main = extractMainContent(final.html, final.finalUrl, document);
             const nodes = main.metadata.jsonLd;
+            // Readability already extracted metadata before simplifying the shared DOM.
+            const fields = new Map();
+            for (const rule of this.opts.customRules || []) {
+                if (!rule.name || !['products','jsonld','opengraph'].includes(rule.type)) continue;
+                if (!fields.has(rule.type)) {
+                    const value = rule.type === 'products' ? catalog(nodes, final.finalUrl) :
+                        rule.type === 'jsonld' ? nodes :
+                        Object.fromEntries(Object.entries(main.metadata).filter(([k])=>k.startsWith('og')));
+                    fields.set(rule.type, value);
+                }
+                page.customFields[rule.name] = fields.get(rule.type);
+            }
             page.seo.invalidJsonLd = main.metadata.invalidJsonLd;
             page.seo.schemaTypes = nodes.flatMap(node => node['@type'] || []).slice(0, 100);
             page.seo.schemaHash = createHash('sha256').update(JSON.stringify(nodes)).digest('hex');

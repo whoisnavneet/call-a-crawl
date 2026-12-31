@@ -245,3 +245,32 @@ test('reject secret and malformed headers and restrict negotiation to original h
     await engine.fetchDocument('https://www.example.org/');
     assert.deepEqual(headers,['en-IN',undefined]);
 });
+
+test('streamed REST downloads match the legacy payload over multiple batches',async t=>{
+    const db=fixture(t);
+    const app=buildServer(new CrawlManager(db));
+    t.after(()=>app.close());
+    for (const size of [0,19]) {
+        for (let i=0;i<size;i++)
+            db.savePage('a',page(String(i),{title:'=SUM(1,2)',attempts:[],markdown:'हिन्दी\n"quoted"'}));
+        for (const format of ['csv','json','jsonl']) {
+            const expected=exportCrawl(db,'a',format).body;
+            const response=await app.inject({url:'/api/crawls/a/export?format='+format,headers:{host:'localhost'}});
+            assert.equal(response.statusCode,200);
+            if (format==='json') assert.deepEqual(response.json(),JSON.parse(expected));
+            else assert.equal(response.payload,expected);
+        }
+    }
+});
+
+test('bulk metadata rules reuse parsed markup, preserve variants and survive CSV export',async t=>{
+    const customRules=['products','jsonld','opengraph'].map(type=>({type,name:type}));
+    const {db}=await crawlFixture(t,{listOnly:true,customRules},
+        '<meta property="og:title" content="The shop"><script type="application/ld+json">'+
+        JSON.stringify({'@type':'ProductGroup',name:'Hat',hasVariant:[{'@type':'Product',sku:'red'}]})+'</script>');
+    const fields=db.getPage('a',root).customFields;
+    assert.equal(fields.products[0].variants[0].sku,'red');
+    assert.equal(fields.jsonld[0].name,'Hat');
+    assert.equal(fields.opengraph.ogTitle,'The shop');
+    assert.match(exportCrawl(db,'a','csv').body,/The shop/);
+});
