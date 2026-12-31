@@ -71,3 +71,34 @@ test('redirect cycles terminate before refetching a URL',async t=>{
     assert.equal(result.error,'Redirect loop');
     assert.equal(result.redirectChain.length,2);
 });
+
+import { indexability } from '../dist/core/auditor.js';
+test('audit reads source, head and JSON-LD before cleanup and distinguishes bot directives',async t=>{
+    const {db}=await crawlFixture(t,{excludePattern:"skip",customRules:[{name:'marker',type:'source',regex:'data-id="[0-9]+"'}]},
+        '<title>One</title><title>Two</title><link rel="canonical" href="mailto:x">' +
+        '<link rel="alternate" hreflang="en_UK" href="/listed"><link rel="next" href="/">' +
+        '<script type="application/ld+json">{</script><script type="application/ld+json">{"@type":"Product"}</script>'+
+        '<h1 data-id="123">Top</h1><h3>Nested</h3><a href="/listed">Click here</a>');
+    const p=db.getPage('a',root);
+    assert.equal(p.customFields.marker,'data-id="123"');
+    assert.deepEqual(p.seo.schemaTypes,['Product']);
+    assert.equal(indexability(p),'noindex');
+    assert.equal(indexability(page('',{xRobotsTag:'googlebot: noindex'})),'candidate');
+    assert.equal(indexability(page('',{robots:'none'})),'noindex');
+    const ids=db.getAuditFindings('a').map(f=>f.issueId);
+    for (const key of ['SEO_INDEX_NOINDEX','CANONICAL_INVALID','HEADING_LEVEL_SKIP','HREFLANG_REVIEW',
+        'HREFLANG_SELF_MISSING','PAGINATION_TARGET','JSON_LD_SYNTAX','REPEATED_METADATA','SITEMAP_COVERAGE',
+        'SITEMAP_TARGET_REVIEW','GENERIC_ANCHOR','SINGLE_INLINK']) assert.ok(ids.includes(key),key);
+});
+test('self links do not hide orphans, redirect sources and confirmed errors are retained',t=>{
+    const db=fixture(t);
+    for (const p of [page(''),page('alone'),page('via',{finalUrl:root,redirectChain:[{status:301}]}),
+        page('bad',{statusCode:404}),page('loop',{statusCode:null,errorCode:'ERR_REDIRECT_LOOP'}),
+        page('outside',{url:'https://outside.example/',statusCode:410})]) db.savePage('a',p);
+    db.addLinks('a',root,[root+'via',root+'bad'],['https://outside.example/','https://unknown.example/']);
+    db.addLinks('a',root+'alone',[root+'alone'],[]);
+    const rows=runTechnicalAudit(db,'a');
+    assert.ok(rows.some(f=>f.issueId==='SEO_ORPHAN_PAGE'&&f.targetUrl===root+'alone'));
+    for (const key of ['SEO_BROKEN_INTERNAL_LINK','SEO_BROKEN_EXTERNAL_LINK','INTERNAL_REDIRECT','REDIRECT_LOOP'])
+        assert.equal(rows.filter(f=>f.issueId===key).length,1,key);
+});

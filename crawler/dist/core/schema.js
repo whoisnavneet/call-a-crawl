@@ -39,6 +39,7 @@ export function extractStructuredMetadata(html, pageUrl, document) {
     const twitterImage = $('meta[name="twitter:image" i]').attr('content')?.trim() || null;
     // Extract JSON-LD blocks
     const jsonLd = [];
+    let invalidJsonLd = 0;
     $('script[type="application/ld+json"]').each((_, el) => {
         try {
             const raw = $(el).text().trim();
@@ -64,7 +65,7 @@ export function extractStructuredMetadata(html, pageUrl, document) {
             }
         }
         catch {
-            // Ignore invalid or malformed JSON-LD scripts
+            invalidJsonLd++;
         }
     });
     return {
@@ -84,6 +85,6 @@ export function extractStructuredMetadata(html, pageUrl, document) {
         twitterTitle,
         twitterDescription,
         twitterImage,
-        jsonLd,
+        jsonLd, invalidJsonLd,
     };
 }

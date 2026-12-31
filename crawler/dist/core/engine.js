@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { extractAssets } from './assets.js';
 import { runTechnicalAudit } from './auditor.js';
-import { computeExtractionQuality, detectChallenge, extractCustomFields, extractPage, isLikelyJsShell } from './extract.js';
+import { seoSignals, computeExtractionQuality, detectChallenge, extractCustomFields, extractPage, isLikelyJsShell } from './extract.js';
 import { httpFetch } from './fetchers.js';
 import { extractMainContent } from './readability.js';
 import { allowAll, disallowAll, parseRobots } from './robots.js';
@@ -464,8 +464,13 @@ export class CrawlEngine {
             const assets = extractAssets(final.html, final.finalUrl, this.startOrigin, this.opts.subdomainMode, document);
             if (this.opts.customRules?.length)
                 page.customFields = extractCustomFields(final.html, this.opts.customRules, document);
+            page.seo = seoSignals(document, final.finalUrl);
             // Readability removes navigation and scripts. Give it the document last.
             const main = extractMainContent(final.html, final.finalUrl, document);
+            const nodes = main.metadata.jsonLd;
+            page.seo.invalidJsonLd = main.metadata.invalidJsonLd;
+            page.seo.schemaTypes = nodes.flatMap(node => node['@type'] || []).slice(0, 100);
+            page.seo.schemaHash = createHash('sha256').update(JSON.stringify(nodes)).digest('hex');
             page.title = ex.title || main.title;
             page.description = ex.description || main.metadata.description;
             page.canonical = ex.canonical || main.metadata.canonical;

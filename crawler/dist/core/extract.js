@@ -1,3 +1,4 @@
+import { RE2JS } from 're2js';
 import * as cheerio from 'cheerio';
 import { isAllowedScope, normalizeUrl } from './url.js';
 function countWords(text) {
@@ -121,6 +122,14 @@ export function extractCustomFields(html, rules, document) {
         return result;
     const $ = document ?? cheerio.load(html);
     for (const rule of rules) {
+        if (rule.type === 'source' && rule.name) {
+            try {
+                if (!rule.regex || rule.regex.length > 256) throw Error('Invalid source pattern');
+                const matcher = RE2JS.compile(rule.regex).matcher(html);
+                result[rule.name] = matcher.find() ? matcher.group(0).slice(0, 4096) : '';
+            } catch { result[rule.name] = ''; }
+            continue;
+        }
         if (!rule.name || !rule.selector)
             continue;
         try {
@@ -172,4 +181,27 @@ export function extractCustomFields(html, rules, document) {
         }
     }
     return result;
+}
+
+// Capture HTML signals before readability simplifies the shared DOM.
+export function seoSignals($, url) {
+    let previous = 0;
+    const jumps = [];
+    $('h1,h2,h3,h4,h5,h6').each((_, el) => {
+        const level = Number(el.name[1]);
+        if (previous && level > previous + 1 && jumps.length < 10) jumps.push([previous, level]);
+        previous = level;
+    });
+    const targets = selector => $(selector).slice(0, 100).map((_, el) => {
+        const href = $(el).attr('href')?.trim();
+        return { url: href ? normalizeUrl(href, url) : null,
+            lang: $(el).attr('hreflang')?.trim().toLowerCase(), rel: $(el).attr('rel') };
+    }).get();
+    return {
+        jumps, canonicals: targets('link[rel~="canonical" i]'),
+        alternates: targets('link[rel~="alternate" i][hreflang]'),
+        pagination: targets('link[rel~="prev" i],link[rel~="next" i]'),
+        robots: $('meta[name="robots" i]').map((_,el) => $(el).attr('content')).get().join(', '),
+        titleCount: $('title').length, descriptionCount: $('meta[name="description" i]').length
+    };
 }
