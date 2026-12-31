@@ -581,7 +581,7 @@ export class Store {
         }));
     }
     getAuditSummary(crawlId) {
-        const all = this.getAuditFindings(crawlId);
+        const all = this.all('SELECT severity, category, COUNT(*) AS n FROM audit_findings WHERE crawl_id=? GROUP BY severity, category', crawlId);
         const evaluatedPages = this.one('SELECT COUNT(*) as n FROM pages WHERE crawl_id=?', crawlId)?.n ?? 0;
         const bySeverity = {
             critical: 0,
@@ -600,17 +600,16 @@ export class Store {
         let penalty = 0;
         for (const f of all) {
             if (bySeverity[f.severity] !== undefined)
-                bySeverity[f.severity]++;
-            if (byCategory[f.category] !== undefined)
-                byCategory[f.category]++;
+                bySeverity[f.severity] += f.n;
+            byCategory[f.category] = (byCategory[f.category] ?? 0) + f.n;
             if (f.severity === 'critical')
-                penalty += 10;
+                penalty += f.n * 10;
             else if (f.severity === 'high')
-                penalty += 5;
+                penalty += f.n * 5;
             else if (f.severity === 'medium')
-                penalty += 2;
+                penalty += f.n * 2;
             else if (f.severity === 'low')
-                penalty += 0.5;
+                penalty += f.n * 0.5;
         }
         const penaltyPerPage = evaluatedPages > 0 ? penalty / evaluatedPages : 0;
         const healthScore = evaluatedPages > 0
@@ -619,7 +618,7 @@ export class Store {
         return {
             crawlId,
             healthScore: Math.min(100, Math.max(0, healthScore)),
-            totalFindings: all.length,
+            totalFindings: all.reduce((sum, f) => sum + f.n, 0),
             bySeverity,
             byCategory,
             evaluatedPages,
@@ -803,44 +802,58 @@ export class Store {
             forms: this.getFormsForPage(crawlId, url),
         };
     }
+    *pageRows(crawlId) {
+        for (const row of this.st('SELECT data FROM pages WHERE crawl_id=? ORDER BY rowid').iterate(crawlId))
+            yield JSON.parse(row.data);
+    }
+    pageSummaries(crawlId) {
+        return Array.from(this.pageRows(crawlId), page => {
+            for (const key of ['markdown', 'cleanHtml', 'rawHtml', 'html', 'customFields', 'attempts'])
+                delete page[key];
+            return page;
+        });
+    }
     queryPages(crawlId, opts = {}) {
-        const all = this.allPages(crawlId);
-        let filtered = all;
-        if (opts.search) {
-            const q = opts.search.toLowerCase().trim();
-            filtered = filtered.filter((p) => p.url.toLowerCase().includes(q) ||
-                (p.title && p.title.toLowerCase().includes(q)) ||
-                (p.description && p.description.toLowerCase().includes(q)) ||
-                p.h1.some((h) => h.toLowerCase().includes(q)));
+        const offset = Math.max(0, Math.trunc(opts.offset || 0));
+        const limit = Math.min(Math.max(1, Math.trunc(opts.limit ?? 500) || 1), 10_000);
+        const params = [crawlId];
+        let where = ' FROM pages WHERE crawl_id=?';
+        if (/^[2345]xx$/.test(opts.statusCategory)) {
+            const start = Number(opts.statusCategory[0]) * 100;
+            where += ' AND status_code BETWEEN ? AND ?';
+            params.push(start, start + 99);
+        } else if (!opts.statusCategory && opts.statusCode !== undefined) {
+            where += ' AND status_code IS ?';
+            params.push(opts.statusCode);
         }
-        if (opts.statusCategory) {
-            const cat = opts.statusCategory;
-            if (cat === '2xx')
-                filtered = filtered.filter((p) => (p.statusCode ?? 0) >= 200 && (p.statusCode ?? 0) < 300);
-            else if (cat === '3xx')
-                filtered = filtered.filter((p) => (p.statusCode ?? 0) >= 300 && (p.statusCode ?? 0) < 400);
-            else if (cat === '4xx')
-                filtered = filtered.filter((p) => (p.statusCode ?? 0) >= 400 && (p.statusCode ?? 0) < 500);
-            else if (cat === '5xx')
-                filtered = filtered.filter((p) => (p.statusCode ?? 0) >= 500 && (p.statusCode ?? 0) < 600);
+        for (const [field, value] of [['outcome', opts.outcome], ['fetch_method', opts.fetchMethod], ['depth', opts.depth]]) {
+            if (field === 'depth' ? value >= 0 && value != null : value && value !== 'all') {
+                where += ' AND ' + field + '=?';
+                params.push(value);
+            }
         }
-        else if (opts.statusCode !== undefined) {
-            filtered = filtered.filter((p) => p.statusCode === opts.statusCode);
-        }
-        if (opts.outcome && opts.outcome !== 'all') {
-            filtered = filtered.filter((p) => p.outcome === opts.outcome);
-        }
-        if (opts.fetchMethod && opts.fetchMethod !== 'all') {
-            filtered = filtered.filter((p) => p.fetchMethod === opts.fetchMethod);
-        }
-        if (opts.depth !== undefined && opts.depth >= 0) {
-            filtered = filtered.filter((p) => p.depth === opts.depth);
-        }
+        const total = this.one('SELECT COUNT(*) n FROM pages WHERE crawl_id=?', crawlId).n;
         const sortBy = opts.sortBy || 'depth';
         const sortOrder = opts.sortOrder === 'desc' ? -1 : 1;
+        if (!opts.search && sortBy === 'depth') {
+            const filtered = params.length === 1 ? total : this.one('SELECT COUNT(*) n' + where, ...params).n;
+            const order = sortOrder === 1 ? ' ASC' : ' DESC';
+            const rows = this.all('SELECT data FROM pages WHERE rowid IN (SELECT rowid' + where +
+                ' ORDER BY depth' + order + ', rowid LIMIT ? OFFSET ?) ORDER BY depth' + order + ', rowid',
+                ...params, limit, offset);
+            return { pages: rows.map(r => JSON.parse(r.data)), total, filtered };
+        }
+        // Preserve locale-sensitive ordering and Unicode search without retaining every page body.
+        const q = opts.search?.trim().toLowerCase();
+        const filtered = [];
+        for (const row of this.st('SELECT data' + where + ' ORDER BY rowid').iterate(...params)) {
+            const p = JSON.parse(row.data);
+            if (!q || [p.url, p.title, p.description, ...(p.h1 || [])].some(v => v?.toLowerCase().includes(q)))
+                filtered.push({ url: p.url, value: p[sortBy] });
+        }
         filtered.sort((a, b) => {
-            let vA = a[sortBy];
-            let vB = b[sortBy];
+            let vA = a.value;
+            let vB = b.value;
             if (vA === null || vA === undefined)
                 vA = '';
             if (vB === null || vB === undefined)
@@ -849,14 +862,8 @@ export class Store {
                 return vA.localeCompare(String(vB)) * sortOrder;
             return (Number(vA) - Number(vB)) * sortOrder;
         });
-        const offset = Math.max(0, opts.offset ?? 0);
-        const limit = Math.min(Math.max(1, opts.limit ?? 500), 10_000);
-        const paged = filtered.slice(offset, offset + limit);
-        return {
-            pages: paged,
-            total: all.length,
-            filtered: filtered.length,
-        };
+        const pages = filtered.slice(offset, offset + limit).map(p => this.getPage(crawlId, p.url));
+        return { pages, total, filtered: filtered.length };
     }
     allLinks(crawlId) {
         return this.all('SELECT from_url, to_url, internal FROM links WHERE crawl_id=?', crawlId).map((r) => ({ from: r.from_url, to: r.to_url, internal: r.internal === 1 }));

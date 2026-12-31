@@ -18,13 +18,13 @@ export class GraphDataService {
      * in/out degrees, and iterative PageRank link equity distribution.
      */
     buildInternalLinkGraph(crawlId) {
-        const pages = this.store.allPages(crawlId);
+        const pages = this.store.pageSummaries(crawlId);
         const crawl = this.store.getCrawl(crawlId);
         const seedUrl = crawl?.options.startUrl ?? (pages[0]?.url || '');
         const pageByUrl = new Map();
         for (const p of pages) {
             pageByUrl.set(p.url, p);
-            if (p.finalUrl && p.finalUrl !== p.url) {
+            if (p.finalUrl && !pageByUrl.has(p.finalUrl)) {
                 pageByUrl.set(p.finalUrl, p);
             }
         }
@@ -185,7 +185,7 @@ export class GraphDataService {
      * Constructs a hierarchal directory path tree starting from the crawl origin.
      */
     buildHierarchyTree(crawlId) {
-        const pages = this.store.allPages(crawlId);
+        const pages = this.store.pageSummaries(crawlId);
         const crawl = this.store.getCrawl(crawlId);
         const rootUrl = crawl?.options.startUrl ?? (pages[0]?.url || 'https://localhost');
         let origin = 'https://localhost';
@@ -258,7 +258,7 @@ export class GraphDataService {
      * that receive 0 inbound internal links from other crawled pages.
      */
     getOrphanReport(crawlId) {
-        const pages = this.store.allPages(crawlId);
+        const pages = this.store.pageSummaries(crawlId);
         const crawl = this.store.getCrawl(crawlId);
         const seedUrl = crawl?.options.startUrl ?? (pages[0]?.url || '');
         const allLinks = this.store.allLinks(crawlId);
@@ -295,11 +295,11 @@ export class GraphDataService {
      * all referring source pages and anchor texts pointing to them.
      */
     getBrokenLinkClusters(crawlId) {
-        const pages = this.store.allPages(crawlId);
+        const pages = this.store.pageSummaries(crawlId);
         const pageByUrl = new Map();
         for (const p of pages) {
             pageByUrl.set(p.url, p);
-            if (p.finalUrl && p.finalUrl !== p.url) {
+            if (p.finalUrl && !pageByUrl.has(p.finalUrl)) {
                 pageByUrl.set(p.finalUrl, p);
             }
         }

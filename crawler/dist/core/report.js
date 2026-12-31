@@ -24,7 +24,6 @@ export function generateHtmlReport(store, crawlId) {
     const graph = graphService.buildInternalLinkGraph(crawlId);
     const orphans = graphService.getOrphanReport(crawlId);
     const brokenClusters = graphService.getBrokenLinkClusters(crawlId);
-    const pages = store.allPages(crawlId);
     // Top pages by PageRank
     const topPages = [...graph.nodes]
         .sort((a, b) => b.pageRank - a.pageRank)

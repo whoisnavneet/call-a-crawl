@@ -1,5 +1,5 @@
 export function runTechnicalAudit(store, crawlId) {
-    const pages = store.allPages(crawlId);
+    const pages = store.pageSummaries(crawlId);
     if (!pages.length)
         return [];
     const findings = [];
@@ -8,7 +8,7 @@ export function runTechnicalAudit(store, crawlId) {
     const pagesByHash = new Map();
     for (const p of pages) {
         pageByUrl.set(p.url, p);
-        if (p.finalUrl && p.finalUrl !== p.url) {
+        if (p.finalUrl && !pageByUrl.has(p.finalUrl)) {
             pageByUrl.set(p.finalUrl, p);
         }
         if (p.contentHash && (p.statusCode ?? 0) === 200 && p.wordCount > 20) {
@@ -225,7 +225,7 @@ export function runTechnicalAudit(store, crawlId) {
                         category: 'content',
                         severity: 'medium',
                         confidence: 0.95,
-                        evidence: { duplicateUrls: matches.filter((u) => u !== p.url) },
+                        evidence: { duplicateCount: matches.length - 1, duplicateUrls: matches.slice(0, 21).filter((u) => u !== p.url).slice(0, 20) },
                         recommendation: 'Differentiate body copy across duplicate pages or consolidate them with a canonical link.',
                         createdAt: now,
                     });
@@ -273,8 +273,8 @@ export function runTechnicalAudit(store, crawlId) {
         }
     }
     // 3. Asset-level audit rules (Missing Alt Text & Mixed Content)
-    const assetsRes = store.queryAssets(crawlId, { limit: 1_000_000 });
-    for (const a of assetsRes.assets) {
+    const assets = store.st('SELECT page_url AS pageUrl, url, asset_type AS assetType, alt FROM assets WHERE crawl_id=?');
+    for (const a of assets.iterate(crawlId)) {
         if (a.assetType === 'image' && (!a.alt || a.alt.trim() === '')) {
             findings.push({
                 crawlId,
