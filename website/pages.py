@@ -2,7 +2,7 @@ import resources
 from manual import handbook
 from search_tools import directory, render_tools
 from upgrade import upgrade, upgrade_link
-from beta import publish_beta
+from beta import publish_beta, beta_pages
 from comparison import comparison
 from home import homepage
 from site_content import FEATURE_SECTION, CASE_TITLE, CASE_DESC, CASE_BODY, FAQ_TITLE, FAQ_DESC, FAQ_BODY, FAQ
@@ -122,7 +122,7 @@ page('features','Desktop crawler features','Find duplicate pages, trace internal
 page('troubleshooting','Troubleshooting','Resolve startup errors, SQLite locks, missing Chromium, blocked URLs and online scan limits.',troubleshooting())
 page('tools','SEO browser tools','Check meta tags, robots.txt, XML sitemaps, HTTP headers and redirect chains locally in your browser.','''<div id="tabs" class="tabs"></div><div class="panel"><h2 id="tooltitle"></h2><p id="hint"></p><label for="source">Source input</label><textarea id="source" rows="9"></textarea><button id="run" class="primary">Analyze</button> <button id="clear">Clear</button><pre id="result" role="status" hidden></pre></div>'''+directory()+'<p><a href="/crawler/">Run a website crawl</a> or <a href="/docs/">learn how to interpret SEO findings</a>.</p>','app')
 render_tools(page)
-page('download','Download Call-a-Crawl','Version 0.9.2 for Windows, Linux and macOS. Standalone includes Node.js. Standard requires Node.js 22.13 or later.',f'''<p>Free for personal and commercial use. <a href="/license/">Community License v1.0</a> applies to both current ZIP editions. Only the licensing documents changed. Verify new downloads against the updated checksums for <a href="{repo}/releases/download/v0.9.2/SHA256SUMS.txt">stable</a> or <a href="{repo}/releases/download/v0.9.3-beta.2/SHA256SUMS.txt">beta.2</a>.</p><form id="download" class="panel"><label for="edition">Platform and edition</label><select id="edition" required aria-describedby="edition-help"><option disabled selected value="">Choose your desktop platform</option>{''.join('<option value="'+e+'">'+e.replace('-Standalone',' · Standalone')+'</option>' for e in editions)}</select>
+page('download','Download Call-a-Crawl','Version 0.9.2 for Windows, Linux and macOS. Standalone includes Node.js. Standard requires Node.js 22.13 or later.',f'''<p>Free for personal and commercial use. <a href="/license/">Community License v1.0</a> applies to both current ZIP editions. Verify new downloads against the updated checksums for <a href="{repo}/releases/download/v0.9.2/SHA256SUMS.txt">stable</a> or <a href="{repo}/releases/download/v0.9.3-beta.3/SHA256SUMS.txt">beta.3</a>.</p><form id="download" class="panel"><label for="edition">Platform and edition</label><select id="edition" required aria-describedby="edition-help"><option disabled selected value="">Choose your desktop platform</option>{''.join('<option value="'+e+'">'+e.replace('-Standalone',' · Standalone')+'</option>' for e in editions)}</select>
 <small id="edition-help">Choose Standalone to run without installing Node.js. On a Mac, check About This Mac and select ARM64 for Apple silicon or x64 for Intel.</small>
 <div id="registration">
 <label for="email">Email (optional)</label><input id="email" type="email" maxlength="254" autocomplete="email">
@@ -146,7 +146,7 @@ for section in sections:
     license_body += f'<h2>{escape(heading)}</h2><p>{escape(paragraph)}</p>'
 page('license','Call-a-Crawl Community License v1.0',
      'Free personal, team and commercial use. Learn when you can sell audit reports and when hosting, rebranding or redistribution requires permission.',
-     f"""<div class="panel"><strong>Which terms apply?</strong><p>Current <a href="{repo}/releases/tag/v0.9.2">v0.9.2 stable</a> and <a href="{repo}/releases/tag/v0.9.3-beta.2">v0.9.3-beta.2 testing</a> ZIP downloads include the Community License v1.0. We updated the license and notices without changing application code. Older copies and historical source snapshots keep their original terms. Check LICENSE.txt in your copy.</p></div>
+     f"""<div class="panel"><strong>Which terms apply?</strong><p>Current <a href="{repo}/releases/tag/v0.9.2">v0.9.2 stable</a> and <a href="{repo}/releases/tag/v0.9.3-beta.3">v0.9.3-beta.3 testing</a> ZIP downloads include the Community License v1.0. Older copies and historical source snapshots keep their original terms. Check LICENSE.txt in your copy.</p></div>
      {license_body}<a class="button" href="mailto:info@webline.cloud?subject=Call-a-Crawl%20licensing">Request licensing permission</a>
      <p><a href="{repo}/blob/main/LICENSE">Read on GitHub</a> · <a href="{repo}/blob/main/crawler/THIRD-PARTY-NOTICES.txt">Third-party notices</a></p>""")
 page('terms','Terms of use','Only inspect websites you are authorized to access.','''<p>Respect robots.txt, website terms, access controls and shared limits. Do not submit secrets, probe private networks or attempt to bypass restrictions. Results are informational and may be incomplete.</p><h2>Desktop license</h2><p>Free personal and commercial use. Redistribution of the author’s code requires written permission. Third-party licenses apply separately. See LICENSE.txt in your ZIP for the terms that apply to your copy. <a href="/license/">Read the current software license</a>.</p>''')
@@ -155,10 +155,12 @@ page('changelog','Changelog','Release history and changes to the online service.
 page('status','Service status','Check online scan availability and the remaining shared quota.','<div class="panel" id="status" role="status">Checking…</div><p>The shared daily limit resets at 00:00 UTC. <a href="/tools/">Browser tools</a> work independently of scan availability.</p>')
 page('404','Page not found','This address does not point to a Call-a-Crawl page.','<section class="not-found panel"><div class="error-number" aria-hidden="true">404</div><h2>This link has reached a dead end.</h2><p>The page may have moved or the address may be incorrect. Continue exploring Call-a-Crawl.</p><div class="row"><a class="button" href="/">Back to homepage</a><a href="/download/">Download desktop app ↓</a></div><div class="resource-links"><a href="/crawler/">Website crawler</a><a href="/features/">Features</a><a href="/docs/">Documentation</a><a href="/faq/">FAQ</a></div></section>')
 
+beta_pages(page)
+
 # Use the same registry for the directory and the XML sitemap.
 groups = {
     'Crawl and audit': ['/', '/crawler/', '/features/', '/compare/', '/case-study/'],
-    'Install and use': ['/download/', '/get-started/', '/docs/', '/upgrade/', '/troubleshooting/', '/faq/'],
+    'Install and use': ['/download/', '/beta/', '/beta/audit-guide/', '/get-started/', '/docs/', '/upgrade/', '/troubleshooting/', '/faq/'],
     'SEO tools': [path for path in links if path.startswith('/tools/')],
     'Learn and plan': ['/first-crawl/', '/seo-audit-guide/', '/migration-checklist/', '/extraction-guide/', '/crawl-planner/'],
     'Choose a crawler': ['/alternatives/', '/screaming-frog-alternative/', '/firecrawl-alternative/'],

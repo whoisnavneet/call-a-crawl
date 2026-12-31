@@ -19,10 +19,16 @@ try{
   const page=await browser.newPage({viewport:{width,height:850}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://challenges.cloudflare.com/**',route=>route.abort());
-  for(const path of ['/','/crawler/','/tools/','/tools/meta-tag-checker/','/tools/robots-txt-checker/','/tools/xml-sitemap-checker/','/tools/http-header-checker/','/tools/redirect-checker/','/docs/','/upgrade/','/get-started/','/about/','/privacy/','/terms/','/status/','/download/','/changelog/','/404.html','/compare/','/features/','/troubleshooting/','/case-study/','/faq/','/license/','/first-crawl/','/seo-audit-guide/','/migration-checklist/','/extraction-guide/','/crawl-planner/','/alternatives/','/contact/','/firecrawl-alternative/','/screaming-frog-alternative/','/sitemap/']){
+  for(const path of ['/','/beta/','/beta/audit-guide/','/crawler/','/tools/','/tools/meta-tag-checker/','/tools/robots-txt-checker/','/tools/xml-sitemap-checker/','/tools/http-header-checker/','/tools/redirect-checker/','/docs/','/upgrade/','/get-started/','/about/','/privacy/','/terms/','/status/','/download/','/changelog/','/404.html','/compare/','/features/','/troubleshooting/','/case-study/','/faq/','/license/','/first-crawl/','/seo-audit-guide/','/migration-checklist/','/extraction-guide/','/crawl-planner/','/alternatives/','/contact/','/firecrawl-alternative/','/screaming-frog-alternative/','/sitemap/']){
    console.log(width,path);await page.goto(base+path);
    assert.equal(await page.locator('footer a[href="/sitemap/"]').count(),1);
    assert.equal(await page.locator('footer a[href="/license/"]').count(),1);
+   if(path==='/download/'){
+    const links=await page.locator('#beta a[href$=".zip"]').evaluateAll(nodes=>nodes.map(a=>a.href));
+    assert.equal(new Set(links).size,6);
+    assert.ok(links.every(href=>href.includes('/v0.9.3-beta.3/Call-a-Crawl-0.9.3-beta.3-')));
+    assert.equal(await page.locator('#beta a[href$="SHA256SUMS.txt"]').count(),1);
+   }
    if(path==='/license/'){
     const text=await page.innerText('article');
     for(const line of readFileSync('../LICENSE','utf8').split(/\r?\n/).filter(Boolean))assert.ok(text.includes(line),line);
