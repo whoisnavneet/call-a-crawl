@@ -823,6 +823,10 @@ export class Store {
                 params.push(value);
             }
         }
+        if (Number.isInteger(opts.minDepth)) {
+            where += ' AND depth>=?';
+            params.push(opts.minDepth);
+        }
         const total = this.one('SELECT COUNT(*) n FROM pages WHERE crawl_id=?', crawlId).n;
         const sortBy = opts.sortBy || 'depth';
         const sortOrder = opts.sortOrder === 'desc' ? -1 : 1;

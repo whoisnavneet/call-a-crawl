@@ -248,6 +248,29 @@ export function buildServer(manager, port = 3001, options = {}) {
             return reply.code(400).send({ error: e.message });
         }
     });
+    // Stored in the current account's settings. Never copy a whole crawl or request.
+    const presetKey = 'crawlProfiles.v1';
+    const presets = () => JSON.parse(manager.store.getSetting(presetKey,'[]'));
+    app.get('/api/crawl-profiles', async () => ({profiles:presets()}));
+    app.post('/api/crawl-profiles',{bodyLimit:16384},async(req,reply)=>{
+        const { name, settings, rules, remove } = req.body || {};
+        if (typeof name !== 'string' || !name.trim() || name.length > 60)
+            return reply.code(400).send({error:'Choose a profile name of up to 60 characters.'});
+        const profiles = presets().filter(p=>p.name!==name);
+        if (remove !== true) {
+            if (profiles.length >= 30 || !Array.isArray(rules) || rules.length > 30)
+                return reply.code(400).send({error:'Use up to 30 profiles and 30 rules per profile.'});
+            const fields = ['maxPages','maxDepth','concurrency','delayMs','minJitterMs','maxJitterMs','robots',
+                'subdomainMode','maxRetries','review-pages','enableExtractionQuality','list-only','include-pattern',
+                'exclude-pattern','crawl-agent'];
+            const pick = (record,keys) => Object.fromEntries(keys.filter(k=>['string','boolean'].includes(typeof record?.[k]))
+                .map(k=>[k,record[k]]));
+            profiles.push({name, settings:pick(settings,fields),
+                rules:rules.map(rule=>pick(rule,['name','selector','type','attribute','regex']))});
+        }
+        manager.store.setSetting(presetKey,JSON.stringify(profiles));
+        return { profiles };
+    });
     app.get('/api/segment-profiles',async()=>({profiles:profiles(manager.store.db)}));
     app.post('/api/segment-profiles',{bodyLimit:4096},async(req,reply)=>{
         try { return saveProfile(manager.store.db,req.body); }
@@ -314,6 +337,7 @@ export function buildServer(manager, port = 3001, options = {}) {
             outcome: q.outcome,
             fetchMethod: q.method,
             depth: q.depth !== undefined && q.depth !== 'all' ? Number(q.depth) : undefined,
+            minDepth: q.minDepth ? Number(q.minDepth) : undefined,
             sortBy: q.sortBy,
             sortOrder: q.sortOrder,
             offset: Math.max(Number(q.offset) || 0, 0),
@@ -323,7 +347,11 @@ export function buildServer(manager, port = 3001, options = {}) {
             crawl,
             counters: manager.store.counters(id),
             assetCounters: manager.assetCounters(id),
-            pages: queryResult.pages,
+            pages: q.view === 'table' ? queryResult.pages.map(p => ({
+                url:p.url, statusCode:p.statusCode, outcome:p.outcome, depth:p.depth, fetchMethod:p.fetchMethod,
+                fallbackReason:p.fallbackReason, title:p.title, wordCount:p.wordCount, internalLinks:p.internalLinks,
+                externalLinks:p.externalLinks, durationMs:p.durationMs
+            })) : queryResult.pages,
             total: queryResult.total,
             filtered: queryResult.filtered,
             logs: manager.store.logs(id, 200),

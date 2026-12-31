@@ -650,6 +650,20 @@ main>* { min-width:0; }
         <label style="grid-auto-flow:column;align-items:center;gap:6px;width:fit-content" class="local-basic">
           <input type="checkbox" id="use-basic-auth"> Use configured HTTPS Basic profile (personal mode only)
         </label>
+        <label><input type="checkbox" id="list-only"> Start URL and listed seeds only</label>
+        <div class="row">
+          <label>Include URLs <input id="include-pattern" maxlength="256" placeholder="RE2, e.g. /products/"></label>
+          <label>Exclude URLs <input id="exclude-pattern" maxlength="256" placeholder="RE2, e.g. /cart/"></label>
+          <label>User agent <input id="crawl-agent" maxlength="300" placeholder="Call-a-Crawl default"></label>
+        </div>
+        <div class="row">
+          <input id="profile-name" placeholder="Profile name" maxlength="60" aria-label="Profile name">
+          <button type="button" id="save-profile" class="btn-sm">Save settings and rules</button>
+          <select id="crawl-profile" aria-label="Saved profiles"></select>
+          <button type="button" id="load-profile" class="btn-sm">Apply</button>
+          <button type="button" id="delete-profile" class="btn-sm">Forget</button>
+        </div>
+        <small id="profile-message" role="status">Profiles omit start URLs, seed lists, authentication and webhooks. Keep secrets out of rules.</small>
         <label data-tooltip="Paste extra URLs from sitemaps, CSV, or access logs to enqueue at depth 0 (must be same origin)">
           Seed URLs (one per line)<textarea id="seeds" placeholder="https://example.com/blog&#10;https://example.com/pricing"></textarea>
         </label>
@@ -1006,7 +1020,10 @@ main>* { min-width:0; }
             <option value="2">Depth 2</option>
             <option value="3">Depth 3+</option>
           </select>
-          <button id="filter-reset" class="btn-sm" data-tooltip="Clear all filters and search input">Reset</button>
+          <button id="page-back" class="btn-sm">Previous</button>
+          <button id="page-forward" class="btn-sm">Next</button>
+          <details><summary>Columns</summary><div class="row" id="page-columns"></div></details>
+          <button id="filter-reset"  class="btn-sm" data-tooltip="Clear all filters and search input">Reset</button>
         </div>
       </div>
 
@@ -1021,7 +1038,7 @@ main>* { min-width:0; }
               <th data-tooltip="Reason for Playwright browser escalation">Fallback</th>
               <th class="sortable" data-col="title" data-tooltip="Extracted HTML title tag">Title <span id="sort-title"></span></th>
               <th class="sortable" data-col="wordCount" data-tooltip="Total word count in clean body content">Words <span id="sort-wordCount"></span></th>
-              <th data-tooltip="Count of internal and external hyperlinks">Links (In/Out)</th>
+              <th data-tooltip="Count of internal and external hyperlinks">Links (internal / external)</th>
               <th class="sortable" data-col="durationMs" data-tooltip="Fetch and evaluation latency in milliseconds">Latency <span id="sort-durationMs"></span></th>
               <th>Action</th>
             </tr>
@@ -1226,6 +1243,7 @@ main>* { min-width:0; }
         <span>Cross-Crawl Audit Comparison (Regression Tracking)</span>
         <div class="row" style="gap:8px">
           <select id="compare-target-crawl" style="min-width:240px"></select>
+          <label title="Match only the two start origins by path and query"><input id="align-origins" type="checkbox"> Match staging paths for pages</label>
           <button class="btn-sm" id="show-changes">Compare pages</button>
           <button class="btn-sm" id="btn-run-compare">Compare Audits</button>
         </div>
@@ -1896,7 +1914,8 @@ let current = null, timer = null;
 let activeTab = 'home';
 let activeWsSubtab = 'results';
 let latestScrapeData = null;
-let currentCrawlPages = [];
+let pageOffset = 0, pageVersion = 0, filterTimer;
+const pageSize = 100;
 let sortCol = 'depth', sortAsc = true;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -2212,6 +2231,7 @@ window.switchActiveCrawl = async function(id) {
   current = id;
   const sel = $('crawls');
   if (sel && sel.value !== id) sel.value = id;
+  pageOffset = 0;
   cachedCrawlData = null;
   lastRefreshedCrawlId = null;
   await refresh(true);
@@ -2261,7 +2281,15 @@ async function refresh(force = false) {
   if (!force && cachedCrawlData && current === lastRefreshedCrawlId && cachedCrawlData.crawl?.state !== 'running') {
     return;
   }
-  const d = await api('/crawls/' + current + '?limit=1000');
+  const version = ++pageVersion, requested = current;
+  const params = new URLSearchParams({view:'table',limit:pageSize,offset:pageOffset,
+    search:$('filter-search').value, statusCategory:$('filter-status').value, outcome:$('filter-outcome').value,
+    method:$('filter-method').value, sortBy:sortCol, sortOrder:sortAsc?'asc':'desc'});
+  const depth = $('filter-depth').value;
+  params.set(depth === '3' ? 'minDepth' : 'depth',depth);
+  const d = await api('/crawls/' + current + '?' + params);
+  if (version !== pageVersion || current !== requested) return;
+  if (pageOffset && pageOffset >= d.filtered) { pageOffset = 0; return refresh(true); }
   cachedCrawlData = d;
   lastRefreshedCrawlId = current;
   const c = d.counters, running = d.crawl.state === 'running';
@@ -2329,66 +2357,15 @@ async function refresh(force = false) {
   if (running) $('log').scrollTop = $('log').scrollHeight;
 
   // Pages table
-  currentCrawlPages = d.pages || [];
-  renderPagesTable();
-}
-
-// Results Explorer Filter & Sorting
-function getFilteredPages() {
-  const search = $('filter-search').value.toLowerCase().trim();
-  const status = $('filter-status').value;
-  const outcome = $('filter-outcome').value;
-  const method = $('filter-method').value;
-  const depth = $('filter-depth').value;
-
-  return currentCrawlPages.filter((p) => {
-    if (search) {
-      const matchUrl = (p.url || '').toLowerCase().includes(search);
-      const matchTitle = (p.title || '').toLowerCase().includes(search);
-      const matchH1 = (p.h1 || []).some(h => (h || '').toLowerCase().includes(search));
-      if (!matchUrl && !matchTitle && !matchH1) return false;
-    }
-    if (status !== 'all') {
-      const code = p.statusCode || 0;
-      if (status === '2xx' && (code < 200 || code >= 300)) return false;
-      if (status === '3xx' && (code < 300 || code >= 400)) return false;
-      if (status === '4xx' && (code < 400 || code >= 500)) return false;
-      if (status === '5xx' && code < 500) return false;
-    }
-    if (outcome !== 'all' && p.outcome !== outcome) return false;
-    if (method !== 'all' && p.fetchMethod !== method) return false;
-    if (depth !== 'all') {
-      if (depth === '3' && p.depth < 3) return false;
-      else if (depth !== '3' && p.depth !== +depth) return false;
-    }
-    return true;
-  });
-}
-
-function renderPagesTable() {
-  const filtered = getFilteredPages();
-  $('filter-badge').textContent = `Showing ${filtered.length} / ${currentCrawlPages.length} pages`;
-
-  filtered.sort((a, b) => {
-    let va = a[sortCol], vb = b[sortCol];
-    if (sortCol === 'url' || sortCol === 'outcome' || sortCol === 'fetchMethod') {
-      va = (va || '').toLowerCase(); vb = (vb || '').toLowerCase();
-      return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
-    }
-    if (sortCol === 'title') {
-      va = (a.title || '').toLowerCase(); vb = (b.title || '').toLowerCase();
-      return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
-    }
-    va = va ?? -1; vb = vb ?? -1;
-    return sortAsc ? va - vb : vb - va;
-  });
-
-  const slice = filtered.slice(0, 1000);
-  $('pages').innerHTML = slice.map((p) => {
+  $('filter-badge').textContent = (d.filtered ? pageOffset+1 : 0) + '–' + (pageOffset+d.pages.length)
+    + ' of ' + d.filtered + ' matches · ' + d.total + ' pages';
+  $('page-back').disabled = !pageOffset;
+  $('page-forward').disabled = pageOffset + pageSize >= d.filtered;
+  $('pages').innerHTML = d.pages.map((p) => {
     const statusClass = (p.statusCode || 0) >= 400 ? 'tag-bad' : (p.statusCode || 0) >= 300 ? 'tag-warn' : 'tag-green';
     const outcomeClass = p.outcome === 'success' ? 'success' : p.outcome === 'error' ? 'error' : p.outcome === 'challenge' ? 'challenge' : 'rate_limited';
     return `
-      <tr class="pg" onclick="inspectPage('${esc(p.url)}')">
+      <tr class="pg" data-page-url="${esc(p.url)}">
         <td class="url" title="${esc(p.url)}">${esc(p.url)}</td>
         <td><span class="tag ${statusClass}">${p.statusCode ?? '—'}</span></td>
         <td class="${outcomeClass}">${esc(p.outcome)}</td>
@@ -2398,15 +2375,53 @@ function renderPagesTable() {
         <td>${p.wordCount || 0}</td>
         <td>${p.internalLinks || 0} / ${p.externalLinks || 0}</td>
         <td>${p.durationMs || 0}ms</td>
-        <td><button class="btn-sm" onclick="event.stopPropagation();inspectPage('${esc(p.url)}')">Inspect &rarr;</button></td>
+        <td><button class="btn-sm" >Inspect &rarr;</button></td>
       </tr>
     `;
   }).join('');
 }
 
-['filter-search', 'filter-status', 'filter-outcome', 'filter-method', 'filter-depth'].forEach(id => {
-  $(id)?.addEventListener('input', renderPagesTable);
-  $(id)?.addEventListener('change', renderPagesTable);
+$('pages').addEventListener('click', event => {
+  const row = event.target.closest('tr[data-page-url]');
+  if (row) inspectPage(row.dataset.pageUrl);
+});
+function reloadResults(offset = 0) {
+  pageOffset = offset;
+  ++pageVersion;
+  clearTimeout(filterTimer);
+  filterTimer = setTimeout(() => refresh(true).catch(err => $('filter-badge').textContent = err.message),150);
+}
+$('page-back').onclick = () => reloadResults(Math.max(0,pageOffset-pageSize));
+$('page-forward').onclick = () => reloadResults(pageOffset+pageSize);
+for (const id of ['filter-search','filter-status','filter-outcome','filter-method','filter-depth'])
+  $(id).addEventListener('input', () => reloadResults());
+const resultTable = $('pages').closest('table');
+resultTable.parentElement.style.resize = 'vertical';
+const columnStyle = document.createElement('style');
+document.head.append(columnStyle);
+const columnKey = 'cac.table.hidden';
+let hiddenColumns = new Set();
+try { hiddenColumns = new Set(JSON.parse(localStorage.getItem(columnKey) || '[]')); } catch {}
+function showColumns() {
+  columnStyle.textContent = [...hiddenColumns].filter(i=>Number.isInteger(i)&&i>=2&&i<=9)
+    .map(i=>'table:has(#pages) tr > :nth-child('+i+'){display:none}').join('');
+}
+Array.from(resultTable.tHead.rows[0].cells).slice(1,-1).forEach((cell,i)=>{
+  const label=document.createElement('label'), box=document.createElement('input');
+  box.type='checkbox'; box.checked=!hiddenColumns.has(i+2);
+  box.onchange=()=>{
+    if (box.checked) hiddenColumns.delete(i+2); else hiddenColumns.add(i+2);
+    showColumns();
+    try { localStorage.setItem(columnKey,JSON.stringify([...hiddenColumns])); } catch {}
+  };
+  label.append(box,cell.textContent.trim()); $('page-columns').append(label);
+});
+showColumns();
+document.addEventListener('keydown',e=>{
+  if (e.key==='/' && !e.ctrlKey && !e.metaKey && !e.altKey && $('filter-search').offsetWidth &&
+      !e.target.closest('input,textarea,select,[contenteditable]')) {
+    e.preventDefault(); $('filter-search').focus();
+  }
 });
 $('filter-reset')?.addEventListener('click', () => {
   $('filter-search').value = '';
@@ -2414,7 +2429,7 @@ $('filter-reset')?.addEventListener('click', () => {
   $('filter-outcome').value = 'all';
   $('filter-method').value = 'all';
   $('filter-depth').value = 'all';
-  renderPagesTable();
+  reloadResults();
 });
 
 document.querySelectorAll('th.sortable').forEach((th) => {
@@ -2425,7 +2440,7 @@ document.querySelectorAll('th.sortable').forEach((th) => {
     document.querySelectorAll('th.sortable span').forEach((s) => (s.textContent = ''));
     const s = $('sort-' + col);
     if (s) s.textContent = sortAsc ? '↑' : '↓';
-    renderPagesTable();
+    reloadResults();
   });
 });
 
@@ -2699,6 +2714,8 @@ $('start').addEventListener('click', async () => {
         reviewPages: $('review-pages').checked,
         useBasicAuth: $('use-basic-auth').checked,
         enableExtractionQuality: Boolean($('enableExtractionQuality')?.checked),
+        listOnly: $('list-only').checked, userAgent: $('crawl-agent').value,
+        includePattern: $('include-pattern').value, excludePattern: $('exclude-pattern').value,
         seedUrls: $('seeds').value,
         webhookUrl: $('crawlWebhookUrl')?.value.trim() || undefined,
         customRules: getCustomRules(),
@@ -3555,20 +3572,20 @@ $('find-run').onclick = () => {
 $('show-history').onclick = () => {
   const root=$('history-data');
   showReport('history',{},root,rows=>{
-    reportTable(root,['Date','Pages','HTTP errors','Words','Avg ms','Issues','High or critical','Compare'],
-      rows.map(c=>[new Date(c.date).toLocaleString(),c.pages,c.errors,c.words,c.avgMs,c.issues,c.urgent,
+    reportTable(root,['Date','Pages','Health','HTTP errors','Words','Avg ms','Issues','High or critical','Compare'],
+      rows.map(c=>[new Date(c.date).toLocaleString(),c.pages,c.healthScore ?? "—",c.errors,c.words,c.avgMs,c.issues,c.urgent,
         c.id===current?'Selected':actionButton('Use baseline',()=>compareWith(c.id))]));
   });
 };
 function compareWith(baseline) {
-  const root=$('change-data');
+  const root=$('change-data'), alignOrigins=$('align-origins').checked;
   if (!baseline) { root.textContent='Select another crawl to compare.';return; }
-  const run = offset => showReport('changes',{baseline,offset},root,({counts,total,changes})=>{
+  const run = offset => showReport('changes',{baseline,alignOrigins,offset},root,({counts,total,changes})=>{
     root.append(Object.entries(counts).map(([k,v])=>v+' '+k).join(' · ')+'  ');
     pagination(root,offset,total,run);
     const detail=document.createElement('pre');
     detail.className='code-viewer';
-    const inspect = pageUrl => showReport('changes',{baseline,pageUrl},detail,({changes})=>{
+    const inspect = pageUrl => showReport('changes',{baseline,alignOrigins,pageUrl},detail,({changes})=>{
       const change=changes[0];
       if (!change) return;
       detail.textContent=JSON.stringify(change.modified,null,2)+'\n';
@@ -4759,6 +4776,7 @@ function addCustomRuleRow(rule = { name: '', selector: '', type: 'text', attribu
     <select class="crule-type" style="font-size:12px">
       <option value="text" ${rule.type === 'text' ? 'selected' : ''}>Text</option>
       <option value="attribute" ${rule.type === 'attribute' ? 'selected' : ''}>Attribute</option>
+      <option value="source" ${rule.type === 'source' ? 'selected' : ''}>Source RE2</option>
       <option value="html" ${rule.type === 'html' ? 'selected' : ''}>Raw HTML</option>
     </select>
     <input type="text" class="crule-attr" placeholder="Attr (content)" value="${esc(rule.attribute || '')}" style="font-size:12px;display:${rule.type === 'attribute' ? 'block' : 'none'}">
@@ -4784,7 +4802,7 @@ function getCustomRules() {
     const type = row.querySelector('.crule-type')?.value || 'text';
     const attribute = row.querySelector('.crule-attr')?.value.trim() || undefined;
     const regex = row.querySelector('.crule-regex')?.value.trim() || undefined;
-    if (name && selector) {
+    if (name && (type === 'source' ? regex : selector)) {
       rules.push({ name, selector, type, attribute, regex });
     }
   });
@@ -4792,6 +4810,41 @@ function getCustomRules() {
 }
 
 $('btn-add-custom-rule')?.addEventListener('click', () => addCustomRuleRow());
+
+const crawlProfileFields = ['maxPages','maxDepth','concurrency','delayMs','minJitterMs','maxJitterMs','robots',
+  'subdomainMode','maxRetries','review-pages','enableExtractionQuality','list-only','include-pattern',
+  'exclude-pattern','crawl-agent'];
+let crawlProfiles = [];
+async function editProfiles(action) {
+  const message = $('profile-message');
+  try {
+    const name = action==='save' ? $('profile-name').value.trim() : $('crawl-profile').value;
+    if (action==='apply') {
+      const profile=crawlProfiles.find(p=>p.name===name);
+      if (!profile) throw Error('Choose a saved profile.');
+      for (const id of crawlProfileFields) {
+        const el=$(id);
+        if (el && id in profile.settings) el[el.type==='checkbox'?'checked':'value']=profile.settings[id];
+      }
+      $('custom-rules-container').replaceChildren();
+      profile.rules.forEach(addCustomRuleRow);
+      $('profile-name').value=name;
+      message.textContent='Applied '+name+'. Check your start URL and authentication before crawling.';
+      return;
+    }
+    const settings=Object.fromEntries(crawlProfileFields.filter(id=>$(id)).map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value]));
+    const result=await api('/crawl-profiles',action ? {method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify(action==='save'?{name,settings,rules:getCustomRules()}:{name,remove:true})} : undefined);
+    crawlProfiles=result.profiles;
+    $('crawl-profile').replaceChildren(...crawlProfiles.map(p=>new Option(p.name,p.name)));
+    if (action==='save') $('crawl-profile').value=name;
+    if (action) message.textContent=action==='save'?'Profile saved.':'Profile removed.';
+  } catch(err) { message.textContent=err.message; }
+}
+$('save-profile').onclick=()=>editProfiles('save');
+$('delete-profile').onclick=()=>editProfiles('remove');
+$('load-profile').onclick=()=>editProfiles('apply');
+editProfiles();
 
 // --- Stage 11: Schedules & Outgoing Webhooks ---
 async function refreshSchedules() {

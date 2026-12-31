@@ -121,3 +121,25 @@ test('compare link swaps, schema and indexability across staging while preservin
     assert.equal(diff.modified.canonical,undefined);
     assert.equal(history(db.db,'b')[0].healthScore,db.getAuditSummary('b').healthScore);
 });
+
+import { CrawlManager } from '../dist/core/manager.js';
+import { buildServer } from '../dist/server.js';
+test('profile whitelist, bounded table views, 3+ filter and complete legacy response',async t=>{
+    const db=fixture(t);
+    const app=buildServer(new CrawlManager(db));
+    t.after(()=>app.close());
+    const headers={host:'localhost'};
+    const post=payload=>app.inject({method:'POST',url:'/api/crawl-profiles',headers,payload});
+    const saved=await post({name:'Shop',settings:{maxDepth:'4',authorization:'private',url:'private'},
+        rules:[{name:'price',selector:'em',password:'private'}]});
+    assert.equal(saved.statusCode,200);
+    assert.doesNotMatch(saved.payload,/private/);
+    assert.equal((await post({name:'Shop',remove:true})).json().profiles.length,0);
+    for (let i=0;i<125;i++) db.savePage('a',page(String(i),{depth:i%5,markdown:'Body'}));
+    const query=async q=>(await app.inject({url:'/api/crawls/a?'+q,headers})).json();
+    const data=await query('view=table&minDepth=3&offset=20&limit=10');
+    assert.equal(data.filtered,50);
+    assert.equal(data.pages.length,10);
+    assert.equal(data.pages[0].markdown,undefined);
+    assert.equal((await query('limit=1')).pages[0].markdown,'Body');
+});

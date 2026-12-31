@@ -77,6 +77,34 @@ try {
     await page.getByText(/0 pages scanned/).waitFor();
     await page.evaluate(async () => { current=null; await refreshAudit(); });
     assert.equal(await page.locator('.seo-grid').isVisible(), false);
+    await page.evaluate(async () => {
+        document.getElementById('profile-name').value='Products';
+        document.getElementById('list-only').checked=true;
+        addCustomRuleRow({type:'source',regex:'product',name:'sku',selector:''});
+        await editProfiles('save');
+        document.getElementById('list-only').checked=false;
+        await editProfiles('apply');
+    });
+    assert.equal(await page.isChecked('#list-only'), true);
+    assert.equal(await page.inputValue('.crule-type'),'source');
+    for (let i=0;i<112;i++) store.savePage('fixture',{url:'https://example.org/'+i,depth:1,statusCode:200,
+        outcome:'success',fetchMethod:'http',fallbackReason:null,h1:[],title:'Product '+i});
+    await page.evaluate(async () => {
+        current='fixture';
+        document.getElementById('wspane-results').style.display='block';
+        await refresh(true);
+    });
+    assert.equal(await page.locator('#pages tr').count(),100);
+    await page.locator('#page-forward').dispatchEvent('click');
+    await page.waitForFunction(()=>document.querySelectorAll('#pages tr').length===12);
+    await page.locator('#page-columns input').first().evaluate(el=>el.click());
+    assert.equal(await page.locator('#pages tr:first-child td:nth-child(2)').evaluate(el=>getComputedStyle(el).display),'none');
+    await page.evaluate(()=>{
+        const field=document.getElementById('filter-search');
+        field.value='Product 111';
+        field.dispatchEvent(new Event('input'));
+    });
+    await page.waitForFunction(()=>document.querySelectorAll('#pages tr').length===1);
     const fixture=createServer((req,res)=>{
         res.setHeader('content-type','text/html');
         const signedIn=req.headers.cookie==='session=fixture';
