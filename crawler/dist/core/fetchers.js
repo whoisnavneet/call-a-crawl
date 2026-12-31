@@ -154,7 +154,7 @@ export class PlaywrightFetcher {
             catch { }
             this.browserPromise = import('playwright').then(({ chromium }) => chromium.launch({
                 headless: true,
-                env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('CAC_BASIC_'))),
+                env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('CAC_'))),
                 args: [
                     '--disable-dev-shm-usage',
                     '--no-sandbox',
@@ -187,6 +187,7 @@ export class PlaywrightFetcher {
         }
         const shot = options?.screenshot;
         const contextOptions = { userAgent: this.userAgent };
+        if (options?.sessionState) contextOptions.storageState = options.sessionState;
         if (options?.publicOnly) contextOptions.serviceWorkers = 'block';
         if (options?.mobile) Object.assign(contextOptions, {
             viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1,
@@ -212,12 +213,14 @@ export class PlaywrightFetcher {
                 const request = route.request();
                 if (options?.restrictedOrigin && (new URL(request.url()).origin !== options.restrictedOrigin ||
                     !['GET','HEAD'].includes(request.method()))) return route.abort().catch(() => {});
+                if (options?.sessionState && request.isNavigationRequest() && request.url() !== url)
+                    return route.abort().catch(() => {});
                 if (options?.publicOnly) {
                     try { await assertPublicTarget(route.request().url()); }
                     catch { return route.abort().catch(() => undefined); }
                 }
                 const type = route.request().resourceType();
-                if (type === 'media' || (!shot && !options?.mobile && (type === 'image' || type === 'font'))) {
+                if (type === 'media' || (!shot && !options?.mobile && !options?.designSystem && !options?.wcag && (type === 'image' || type === 'font'))) {
                     route.abort().catch(() => undefined);
                 }
                 else if (options?.restrictedOrigin) {

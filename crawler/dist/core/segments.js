@@ -1,7 +1,7 @@
 import { csvCell } from './exporters.js';
 
 export const groupings = ['directory', 'hostname', 'status', 'depth', 'outcome'];
-export function segmentReport(db, id, group = 'directory', search = '') {
+export function segmentReport(db, id, group = 'directory', search = '', include) {
     if (!groupings.includes(group) || typeof search !== 'string' || search.length > 256)
         throw new Error('Invalid group or search');
     const needle = search.trim().toLowerCase();
@@ -10,6 +10,7 @@ export function segmentReport(db, id, group = 'directory', search = '') {
         json_extract(data,'$.wordCount') AS words, json_extract(data,'$.durationMs') AS elapsed,
         CASE WHEN ? THEN json_extract(data,'$.markdown') END AS body FROM pages WHERE crawl_id=?`);
     for (const row of rows.iterate(needle ? 1 : 0, id)) {
+        if (include && !include(row)) continue;
         if (needle && !row.url.toLowerCase().includes(needle) && !String(row.body ?? '').toLowerCase().includes(needle)) continue;
         const url = URL.canParse(row.url) ? new URL(row.url) : null;
         const value = { directory: '/' + (url?.pathname.split('/')[1] || ''), hostname: url?.hostname,

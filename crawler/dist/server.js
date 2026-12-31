@@ -1,7 +1,10 @@
+import { sessionFor } from './core/form-session.js';
+import { profiles, report, networkReport, clusters, dashboard } from './core/insights.js';
+import { saveProfile } from './core/insights.js';
 import { BrowserPool } from './core/browser-pool.js';
 import { comparePages, history, searchPages } from './core/research.js';
 import { Captures, screenshotBatch } from './core/screenshots.js';
-import { segmentReport, segmentsCsv } from './core/segments.js';
+import { segmentsCsv } from './core/segments.js';
 import { Readable } from 'node:stream';
 import { archive, assetBatch } from './core/asset-archive.js';
 import { uploadAsset } from './core/asset-db.js';
@@ -148,7 +151,17 @@ export function buildServer(manager, port = 3001, options = {}) {
             const ttl = body.captureMinutes;
             if (ttl !== undefined && (!Number.isInteger(ttl) || ttl < 1 || ttl > 1440))
                 return reply.code(400).send({error:'Use 1–1440 minutes'});
-            const res = await scrapeUrl(body, undefined, browserPool);
+            let state;
+            if (body.useFormSession) {
+                if (options.team || !['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.ip) ||
+                    !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host) ||
+                    req.headers['content-type']?.split(';')[0] !== 'application/json' ||
+                    req.headers['x-cac-session'] !== 'use' || body.captureMinutes)
+                    return reply.code(403).send({error:'Session requires local personal mode, explicit header and no stored captures'});
+                try { state = sessionFor(body.url); }
+                catch { return reply.code(403).send({error:'Check the approved form session URL, file access and age'}); }
+            }
+            const res = await scrapeUrl(body, state ? new URL(body.url).origin : undefined, browserPool,state);
             if (ttl && res.data?.screenshot) res.data.capture = captures.keep(res.data.screenshot, ttl);
             reply.header('Cache-Control','private, no-store');
             if (!res.success)
@@ -234,13 +247,30 @@ export function buildServer(manager, port = 3001, options = {}) {
             return reply.code(400).send({ error: e.message });
         }
     });
+    app.get('/api/segment-profiles',async()=>({profiles:profiles(manager.store.db)}));
+    app.post('/api/segment-profiles',{bodyLimit:4096},async(req,reply)=>{
+        try { return saveProfile(manager.store.db,req.body); }
+        catch { return reply.code(400).send({error:'Check profile name, depth range, status and RE2 pattern'}); }
+    });
+    app.delete('/api/segment-profiles/:name',async(req,reply)=>{
+        if (!profiles(manager.store.db).some(p=>p.name===req.params.name)) return reply.code(404).send({error:'Profile not found'});
+        manager.store.db.prepare('DELETE FROM segment_profiles WHERE name=?').run(req.params.name);
+        return {ok:true};
+    });
+    for (const [key,run] of Object.entries({clusters,traffic:networkReport,dashboard})) {
+        app.post('/api/crawls/:id/'+key,{bodyLimit:4096},async(req,reply)=>{
+            if (!manager.store.getCrawl(req.params.id)) return reply.code(404).send({error:'Unknown crawl'});
+            try { return run(manager.store.db,req.params.id,req.body??{}); }
+            catch { return reply.code(400).send({error:'Check report filters and crawl settings'}); }
+        });
+    }
     app.get('/api/crawls/:id/segments', async (req, reply) => {
         const { id } = req.params;
         if (!manager.store.getCrawl(id)) return reply.code(404).send({ error: 'Unknown crawl' });
         const { group, search, format = 'json' } = req.query;
         if (!['json', 'csv'].includes(format)) return reply.code(400).send({ error: 'Use json or csv' });
         try {
-            const segments = segmentReport(manager.store.db, id, group, search);
+            const segments = report(manager.store.db,id,req.query);
             if (format === 'json') return { segments };
             return reply.type('text/csv; charset=utf-8')
                 .header('content-disposition', 'attachment; filename="crawl-segments.csv"').send(segmentsCsv(segments));
