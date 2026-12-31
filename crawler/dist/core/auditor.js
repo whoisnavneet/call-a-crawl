@@ -386,25 +386,3 @@ export function runTechnicalAudit(store, crawlId) {
     }
     return findings;
 }
-
-// Shared by stored findings, the desktop inspector and exports, including older projects.
-const guidance = [
-    [/HREFLANG/, 'Incorrect alternates can send visitors to the wrong language.', 'Compare the locale and return link in both pages’ head elements.'],
-    [/CANONICAL/, 'Search engines may consolidate signals on a different URL.', 'Inspect the canonical in the rendered head and follow its destination.'],
-    [/NOINDEX|ROBOTS/, 'A crawler may skip this content or exclude it from search.', 'Compare robots.txt, response headers and robots meta directives for the intended crawler.'],
-    [/SITEMAP/, 'A sitemap can advertise unavailable pages or omit useful ones.', 'Compare the submitted XML with the crawl scope, limits and final page statuses.'],
-    [/REDIRECT/, 'Extra hops slow access and loops can prevent a page from loading.', 'Follow the recorded Location headers until the last response.'],
-    [/BROKEN|ERROR|4XX|5XX/, 'Users and crawlers may be unable to reach the resource.', 'Open the recorded destination and confirm its HTTP status and referring link.'],
-    [/ORPHAN|INLINK|ANCHOR|PAGINATION/, 'Navigation affects how people and crawlers discover pages.', 'Review referring pages, link text, depth and crawl exclusions.'],
-    [/JSON_LD/, 'Invalid markup can prevent structured data from being understood.', 'Parse each JSON-LD block and compare it with the visible page.'],
-    [/SEC_|HTTP_PAGE/, 'Insecure requests may expose data or fail in browsers.', 'Review the page protocol, resource URLs and form targets in browser developer tools.'],
-    [/ALT|ACCESSIBILITY/, 'Missing accessible labels can hide information from readers.', 'Inspect the accessibility tree and confirm whether images are decorative.'],
-    [/URL_PARAMETERS|DUPLICATE/, 'Repeated content can consume crawl time and split signals.', 'Compare visible content and canonical URLs across the examples.'],
-    [/TITLE|DESC|METADATA/, 'Unclear metadata can make search results difficult to distinguish.', 'Inspect the title and description in the document head and compare with the visible page.'],
-];
-export function explainIssue(id) {
-    const [,impact,verify] = guidance.find(([re])=>re.test(id)) ||
-        [null,'Readers may struggle to understand or navigate the content.',
-            'Check the recorded evidence against the rendered document and its heading outline.'];
-    return {issue:id.replace(/^(SEO|TECH|SEC)_/,'').replaceAll('_',' ').toLowerCase(),impact,verify};
-}

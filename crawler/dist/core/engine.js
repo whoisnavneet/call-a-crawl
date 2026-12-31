@@ -129,6 +129,7 @@ export class CrawlEngine {
     async run() {
         this.store.log(this.id, 'info', `Crawl started: ${this.opts.startUrl}`);
         const isResume = this.store.counters(this.id).evaluated > 0;
+        this.recovering = isResume;
         if (!isResume && !this.#authorization && !this.opts.listOnly && this.opts.maxDepth > 0) {
             await this.discoverSitemaps();
         }
@@ -216,20 +217,19 @@ export class CrawlEngine {
                     this.store.resetActive(this.id);
                     return;
                 }
-                await this.processPage(item.url, item.depth);
+                const completed = await this.processPage(item.url, item.depth);
+                if (!this.stopped && !completed) this.store.markDone(this.id,item.url);
             }
             catch (e) {
                 if (!this.stopped) {
                     this.store.log(this.id, 'error', `Unexpected failure on ${item.url}: ${e.message}`);
                     this.store.savePage(this.id, this.blank(item.url, item.depth, 'error', e.message));
+                    this.store.markDone(this.id,item.url);
                 }
             }
             finally {
                 if (this.stopped) {
                     this.store.resetActive(this.id);
-                }
-                else {
-                    this.store.markDone(this.id, item.url);
                 }
                 this.active--;
             }
@@ -454,7 +454,8 @@ export class CrawlEngine {
         page.redirectChain = final.redirectChain?.length ? final.redirectChain : http.redirectChain ?? [];
         page.xRobotsTag = http.xRobotsTag ?? null;
         page.errorCode = resolveErrorCode(status, outcome, error);
-        if (final.html !== null && (status ?? 0) < 400 && final.status !== null && !final.crossOriginRedirect) {
+        const extracted = final.html !== null && (status ?? 0) < 400 && final.status !== null && !final.crossOriginRedirect;
+        if (extracted) {
             const document = load(final.html);
             if (this.opts.reviewPages) {
                 page.accessibility = reviewMarkup(document);
@@ -504,15 +505,26 @@ export class CrawlEngine {
                     injectedLinksCount: Math.max(0, page.internalLinks - rawEx.internalLinks.length),
                 };
             }
+            // Commit extracted rows and queue completion together. Interrupted legacy
+            // jobs may have saved child rows before their page was marked complete.
             this.store.transaction(() => {
+                if (this.recovering) {
+                    this.store.run('DELETE FROM assets WHERE crawl_id=? AND page_url=?',this.id,url);
+                    this.store.run('DELETE FROM forms WHERE crawl_id=? AND page_url=?',this.id,url);
+                    this.store.run('DELETE FROM links WHERE crawl_id=? AND from_url=?',this.id,url);
+                }
                 this.store.addDetailedLinks(this.id, url, assets.detailedLinks);
                 this.store.saveAssets(this.id, url, assets);
                 if (!this.opts.listOnly && depth < this.opts.maxDepth)
                     this.store.enqueueMany(this.id, ex.internalLinks, depth + 1, this.opts.maxPages, this.allowed);
+                page.durationMs = Date.now() - t0;
+                this.store.savePage(this.id,page);
+                this.store.markDone(this.id,url);
             });
+        } else {
+            page.durationMs = Date.now() - t0;
+            this.store.savePage(this.id, page);
         }
-        page.durationMs = Date.now() - t0;
-        this.store.savePage(this.id, page);
         const sizeBytes = final.html ? Buffer.byteLength(final.html, 'utf8') : 0;
         this.store.recordNetworkLog({
             crawlId: this.id,
@@ -531,6 +543,7 @@ export class CrawlEngine {
         const via = method === 'playwright' ? 'browser' : 'http';
         const fb = fallbackReason ? ` fallback=${fallbackReason}` : '';
         this.store.log(this.id, outcome === 'success' || outcome === 'non_html' ? 'info' : 'warn', `[${status ?? 'ERR'}] ${outcome} via ${via}${fb} ${url} (${page.durationMs}ms)`);
+        return extracted;
     }
     browserVerdict(b) {
         if (b.unavailable)

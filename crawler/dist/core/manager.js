@@ -96,9 +96,9 @@ export class CrawlManager {
             throw new Error('Crawl not found');
         if (this.running.has(id))
             throw new Error('Crawl is already running');
+        const engine = new CrawlEngine(this.store, id, crawl.options, this.makeBrowser, authorization);
         this.store.resetActive(id);
         this.store.setState(id, 'running');
-        const engine = new CrawlEngine(this.store, id, crawl.options, this.makeBrowser, authorization);
         const done = engine
             .run()
             .then((state) => {

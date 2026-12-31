@@ -173,3 +173,29 @@ test('sitemap entries round-trip and legacy bundles remain readable',t=>{
     db.deleteCrawl(id);
     assert.equal(db.one('SELECT count(*) n FROM sitemap_entries').n,1);
 });
+
+test('interrupted work reuses queue, replaces stale child rows and preserves completed pages',async t=>{
+    const db=new Store(':memory:');
+    t.after(()=>db.close());
+    db.createCrawl('a',{startUrl:root,maxPages:2,maxDepth:1,listOnly:true,concurrency:1,
+        respectRobots:true,userAgent:'Test',minJitterMs:0,maxJitterMs:0},'running');
+    db.enqueue('a',root,0,2);
+    db.enqueue('a',root+'p',1,2);
+    db.savePage('a',page('',{title:'Preserved'}));
+    db.markDone('a',root);
+    assert.equal(db.claim('a').url,root+'p');
+    db.addLinks('a',root+'p',[root+'old'],[]);
+    db.run("INSERT INTO assets(crawl_id,page_url,url,asset_type,is_internal) VALUES (?,?,?,?,1)",'a',root+'p',root+'old','image');
+    t.mock.method(globalThis,'fetch',async url=>url.endsWith('robots.txt') ? new Response('',{status:404}) :
+        new Response('<main><h1>Recovered</h1><img src="/new"><p>'+'test '.repeat(150)+'</p></main>',
+            {headers:{'content-type':'text/html'}}));
+    const manager=new CrawlManager(db,{allowPrivateNetwork:true,makeBrowser:()=>null});
+    assert.equal(db.getCrawl('a').state,'interrupted');
+    await manager.resume('a');
+    await manager.waitFor('a');
+    assert.equal(db.getCrawl('a').state,'completed');
+    assert.equal(db.getPage('a',root).title,'Preserved');
+    assert.equal(db.pendingCount('a'),0);
+    assert.deepEqual(db.all('SELECT url FROM assets').map(r=>r.url),[root+'new']);
+    assert.equal(db.allLinks('a').length,0);
+});
