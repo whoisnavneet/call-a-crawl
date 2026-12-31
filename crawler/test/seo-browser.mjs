@@ -117,6 +117,17 @@ try {
         document.getElementById('restore-limits').click();
     });
     assert.equal(await page.inputValue('#maxDepth'),'7');
+    store.createCrawl('baseline',{startUrl:'https://example.org/'},'completed');
+    await page.evaluate(()=>{
+        document.querySelector('#compare-target-crawl').replaceChildren(new Option('baseline','baseline'));
+        document.querySelector('#report-client').value='Northwind Studio';
+        document.querySelector('#report-template').value='brief';
+        document.querySelector('#report-trend').checked=true;
+    });
+    const [pdf]=await Promise.all([page.waitForEvent('download',{timeout:20000}),
+        page.locator('#custom-pdf').dispatchEvent('click')]);
+    assert.equal(await pdf.failure(),null);
+    assert.match(pdf.suggestedFilename(),/report[.]pdf$/);
     const fixture=createServer((req,res)=>{
         res.setHeader('content-type','text/html');
         const signedIn=req.headers.cookie==='session=fixture';

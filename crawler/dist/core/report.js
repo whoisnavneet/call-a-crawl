@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { GraphDataService } from './graph.js';
+const reportVersion = JSON.parse(readFileSync(new URL('../../package.json',import.meta.url),'utf8')).version;
 function escapeHtml(str) {
     if (!str)
         return '';
@@ -178,7 +180,7 @@ export function generateHtmlReport(store, crawlId, options = {}) {
     </div>
     <div style="text-align:right">
       <span class="badge badge-primary">Crawl ID: ${escapeHtml(crawlId.slice(0, 8))}</span>
-      <div style="color:#64748b; font-size:11px; margin-top:4px;">Engine v0.7.0</div>
+      <div style="color:#64748b; font-size:11px; margin-top:4px;">Report generated with v${escapeHtml(reportVersion)}</div>
     </div>
   </div>
 

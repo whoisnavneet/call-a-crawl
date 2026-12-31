@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../dist/core/store.js';
@@ -154,6 +155,7 @@ test('branded executive report escapes input, prioritizes critical issues and ex
         category:'content',severity:i===11?'critical':'low',confidence:1,recommendation:'Correct the page'})));
     const report=generateHtmlReport(db,'a',{client:'<Client>',template:'brief',baseline:'old'});
     assert.match(report,/&lt;Client&gt;/);
+    assert.ok(report.includes('Report generated with v'+JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version));
     assert.match(report,/Showing top 10 of 12/);
     assert.ok(report.indexOf('SEO_BROKEN_PAGE_4XX')<report.indexOf('SEO_TITLE_MISSING'));
     assert.match(report,/12 new/);
