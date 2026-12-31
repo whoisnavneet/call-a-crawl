@@ -1,3 +1,4 @@
+import { auditAccessibility, designSystem, viewportChecks } from './page-audit.js';
 // Capture only explicitly requested same-origin, public text responses.
 // Never export request headers, cookies, or response headers.
 export function captureNetwork(page, urls) {
@@ -24,7 +25,7 @@ export function captureNetwork(page, urls) {
 export async function inspectLayout(page, options) {
     const result = {};
     if (options?.mobile) {
-        result.mobile = await page.evaluate(() => {
+        const measure = () => page.evaluate(() => {
             const visible = selector => [...document.querySelectorAll(selector)].filter(el => el.getClientRects().length);
             const width = document.documentElement.clientWidth;
             return {
@@ -37,7 +38,11 @@ export async function inspectLayout(page, options) {
                 smallTextBlocks: visible('p,li,label').filter(el => parseFloat(getComputedStyle(el).fontSize) < 12).length,
             };
         });
+        result.mobile = await measure();
+        if (options.devices) result.mobile.profiles = await viewportChecks(page,options.devices,measure);
     }
+    if (options?.designSystem) result.designSystem = await page.evaluate(designSystem);
+    if (options?.wcag) result.wcag = await auditAccessibility(page);
     if (options?.expressions) {
         result.xpath = await page.evaluate(expressions => expressions.map(expression => {
             try {

@@ -173,3 +173,66 @@ Use **Results Explorer** for advanced searches and the **SEO audit** for history
 - search / search_pages — try `{"field":"title","pattern":"^product|shop","regex":true,"status":"2xx","minWords":100,"maxDepth":3}`. Combine field, caseSensitive, exclude, method, outcome, minDepth, maxDepth, minWords and maxWords. RE2 syntax excludes backreferences and lookaround. Use limit up to 50 and zero-based offset.
 - history / crawl_history — send {} to view up to 30 runs for the exact start URL with pages, errors, word counts, average durations and audit issue totals.
 - changes / compare_crawls — pass baseline with an older crawl ID and optional offset and limit. Add pageUrl for a word diff. Long or complex changes return excerpts around the first difference.
+
+## Advanced audits on the development branch
+
+The following options apply to source builds of this branch. They are absent from previously issued ZIPs. Run `npm ci` and `npx playwright install chromium` in the crawler directory. The desktop, REST and MCP use the same extraction engine. No AI provider is used.
+
+### Page checks
+
+Choose outputs under **Page Extractor → Choose output formats** or send this JSON to POST /api/scrape. Use a public site you have permission to test.
+
+```json
+{
+  "url": "https://example.org/",
+  "formats": ["branding", "designSystem", "product", "wcag",
+    {"type":"mobile","devices":["compact","phone","landscape","tablet"]}]
+}
+```
+
+- Pair branding with designSystem to see identity metadata alongside computed typography, colours, spacing, shadows, radii, component samples and selected root variables. Counts sample visible elements among the first 2,500 DOM nodes. The 20 most common values per property are returned.
+- Product keeps the first result in product and lists up to 50 JSON-LD roots in products. The combined budget is 250 products and variants, with up to 50 images and offers each. ProductGroup, hasVariant, isVariantOf and local @id references are supported. Compare prices, availability, seller, identifiers, colours and sizes. Unmarked product selectors and cart state are outside this check.
+- Mobile profiles resize a single Chromium page to 320×640, 390×844, 844×390 and 768×1024 CSS pixels. Review overflow, small text and targets. These checks share the same user agent and do not reproduce physical device hardware.
+- WCAG checks use the local axe-core library (4.10.3, MPL-2.0, [source](https://github.com/dequelabs/axe-core/tree/v4.10.3), notices in node_modules/axe-core). They report top-document automated violations and manual review items for selected A/AA tags. Test keyboard navigation, assistive technology and embedded frames separately.
+- For spelling and grammar, start a [local LanguageTool server](https://dev.languagetool.org/http-server) bound to loopback on port 8081, then start the crawler with CAC_LANGUAGETOOL=1. Select Local LanguageTool or include `{"type":"grammar","language":"en-US"}`. The default is auto. Up to 100,000 characters of page copy are checked in chunks, with up to 300 findings. Offsets refer to normalized text. The existing proofread option runs without a server. LanguageTool is optional and runs separately.
+
+### Form sign-in for individual pages
+
+Use a trusted site and a dedicated account with minimal permissions. Run the following from a desktop with a display. Replace the example addresses and path. Use a new file in a private directory outside the app and any synced folders. Restrict Windows access to your user account.
+
+```sh
+node dist/login.js https://example.org/login "$HOME/cac-private.json"
+export CAC_FORM_STATE="$HOME/cac-private.json"
+export CAC_FORM_ORIGIN=https://example.org
+export CAC_FORM_URLS="https://example.org/orders https://example.org/profile"
+npm start
+```
+
+Sign in directly in the temporary Chromium window, complete any MFA and return to the original site before typing SAVE in the terminal. The helper stores only matching cookies and local storage. The file grants access to your account. The crawler refuses files older than one hour and requires owner-only permissions on Unix. Delete the file and revoke the session after use. Expiry in the crawler does not revoke the site's cookies.
+
+Select **Use approved form session** and a URL from the space-separated list. REST requires local personal mode, JSON, the X-CAC-Session header set to use and `{"url":"https://example.org/orders","useFormSession":true,"formats":["markdown"]}`. Only an approved HTTPS page can be navigated to. Same-origin GET and HEAD resources are permitted. Redirects, external resources, POST actions, stored previews, direct Markdown negotiation, raw sources, network bodies, image downloads and LanguageTool are unavailable in this mode. Forms relying on sessionStorage, external resources or write requests may not render. Inspect output privately. Never include it in public reports. Background crawls do not inherit this session.
+
+### Saved filters, trends and comparisons
+
+Open **SEO audit → Segments & Data Studio export**. Save a named profile before using its RE2 pattern, depth and status constraints. Choosing an existing name updates that profile after confirmation. Profiles belong to the workspace database. CSV and trend totals honor the selected profile. Similarity and traffic use their own filters.
+
+| REST request | Input |
+| --- | --- |
+| GET /api/segment-profiles | Read profiles |
+| POST /api/segment-profiles | `{"name":"Shop","group":"directory","urlPattern":"/products/","status":"2xx","minDepth":0,"maxDepth":4,"search":""}` |
+| DELETE /api/segment-profiles/Shop | Remove one profile |
+| GET /api/crawls/:id/segments?profile=Shop&format=csv | Filtered export |
+| POST /api/crawls/:id/dashboard | `{"profile":"Shop"}` or {} for the most recent 12 completed crawls with the same start URL |
+| POST /api/crawls/:id/traffic | `{"host":"example.org","type":"xhr","method":"GET","mime":"json","status":"2xx","minMs":300,"minBytes":100,"limit":50,"offset":0}` |
+| POST /api/crawls/:id/clusters | `{"threshold":80,"limit":200,"offset":0}` |
+
+Traffic reports omit queries and headers. Similarity compares sets of consecutive word triples against group representatives using Jaccard similarity. Thresholds range from 40 to 100 percent. Windows contain 2–500 successful pages in URL order. Only the first 12,000 characters and 502 words are sampled. Pages with fewer than five words are skipped. Separate windows do not compare with each other.
+
+### Google Data Studio via Google Sheets
+
+The desktop dashboard works offline. For Google reporting, use the separate helper on a trusted computer. Choose a dedicated empty tab with at least 13 rows and 6 columns. The helper **replaces A1:F13** on that tab, clearing obsolete values inside the range. It sends dates, page counts, successes, HTTP errors, word counts and mean times only. No page URLs, IDs or page text are uploaded.
+
+1. Run `node dist/sheets.js DB_PATH CRAWL_ID SPREADSHEET_ID TAB_GID --preview` to check the figures locally. Optionally set CAC_SEGMENT to a saved profile name. Use a completed crawl ID. The seed selects subsequent runs automatically.
+2. Enable the Google Sheets API in your Google project. Give the dedicated account edit access to only the target spreadsheet. Configure Google Application Default Credentials outside the app. Install the optional client in the source directory with `npm install --no-save --package-lock=false google-auth-library@10`. Reinstall after npm ci.
+3. Change --preview to --once for one write or --watch for sequential refreshes every 15 minutes while the process is running. Stop with Ctrl+C. The browser and MCP cannot trigger a Google write.
+4. Open the printed Google Data Studio setup link and authorize the Sheets connector. Save the default report. Use date as a date-time dimension, pages and successful as time series, httpErrors as a scorecard and meanMs as a trend. Google controls report cache freshness separately. Keep sharing private.

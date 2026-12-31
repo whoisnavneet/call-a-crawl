@@ -62,7 +62,12 @@ test('MCP reads saved jobs without interrupting the desktop', { timeout: 15000 }
         severity: 'high', confidence: 1, recommendation: 'Add a title' }]);
     store.close();
     const { tools, call, read } = await client(children, ['--db', path]);
-    assert.equal(tools.length, 10);
+    assert.equal(tools.length, 14);
+    assert.deepEqual(await read('segment_profiles',{}),[]);
+    assert.deepEqual(await read('crawl_dashboard',id),[]);
+    assert.equal((await read('crawl_traffic',id)).total,0);
+    assert.equal((await read('crawl_clusters',id)).scanned,0);
+    assert.equal((await call('crawl_clusters',{...id,threshold:0})).error.code,-32602);
     assert.ok(!tools.includes('scrape_page'));
     assert.deepEqual(await read('search_pages',{...id,regex:true,pattern:'^test'}),{total:0,matches:[]});
     assert.ok(tools.includes('crawl_history'));

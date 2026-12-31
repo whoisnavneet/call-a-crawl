@@ -1,3 +1,5 @@
+import { catalog } from './catalog.js';
+import { devices } from './page-audit.js';
 import { phones, phoneRegion, project, checkSchema } from './structured.js';
 import { load } from 'cheerio';
 import { extractAssets } from './assets.js';
@@ -5,11 +7,11 @@ import { extractCustomFields, extractPage } from './extract.js';
 import { normalizeUrl } from './url.js';
 
 export const formatNames = ['markdown', 'metadata', 'links', 'html', 'rawHtml', 'rawBase64',
-    'emails', 'phoneNumbers', 'parse', 'images', 'json', 'product', 'branding', 'screenshot', 'mobile', 'accessibility', 'proofread', 'network', 'xpath'];
+    'emails', 'phoneNumbers', 'parse', 'images', 'json', 'product', 'designSystem', 'wcag', 'grammar', 'branding', 'screenshot', 'mobile', 'accessibility', 'proofread', 'network', 'xpath'];
 const options = {
     markdown: ['includeImages', 'includeLinks', 'sourcePreference'], links: ['includeText'], images: ['detailed','enrich','dedupe'],
     json: ['schema'], phoneNumbers: ['defaultCountry'],
-    parse: ['rules'], product: ['dedupeImages'],
+    mobile: ['devices'], grammar:['language'], parse: ['rules'], product: ['dedupeImages'],
     proofread: ['replacements'], network: ['urls'], xpath: ['expressions'],
     screenshot: ['clip', 'selector', 'fullPage', 'viewport', 'format', 'quality', 'settleAnimations'],
 };
@@ -60,6 +62,12 @@ export function formatsFor(input = ['markdown', 'metadata']) {
             requireOption(f.replacements && typeof f.replacements === 'object' && !Array.isArray(f.replacements)
                 && Object.keys(f.replacements).length <= 500 && Object.entries(f.replacements).every(([k,v]) =>
                     /^[a-z]{1,64}$/.test(k) && text(v, 100)), 'Use up to 500 lowercase replacement words');
+        if (type === 'mobile' && f.devices !== undefined)
+            requireOption(Array.isArray(f.devices) && integer(f.devices.length,1,4) &&
+                f.devices.every(k => typeof k==='string' && Object.hasOwn(devices,k)) &&
+                new Set(f.devices).size===f.devices.length, 'Choose unique device profiles');
+        if (type==='grammar' && f.language!==undefined)
+            requireOption(typeof f.language==='string' && /^(auto|[a-z]{2,3}(-[A-Z]{2})?)$/.test(f.language),'Invalid language');
         if (type === 'network' || type === 'xpath') {
             const list = type === 'network' ? f.urls : f.expressions;
             requireOption(Array.isArray(list) && integer(list.length, 1, 10) && list.every(s => text(s, 512)),
@@ -103,21 +111,6 @@ function emails($, value) {
     return [...values];
 }
 
-function productData(metadata, url, dedupe) {
-    const product = metadata.schemaOrg.find(obj => [obj['@type']].flat().some(t => ['Product', 'ProductGroup'].includes(t)));
-    if (!product) return null;
-    const items = value => [value ?? []].flat().filter(Boolean);
-    const images = items(product.image).map(img => typeof img === 'string' ? img : img.url)
-        .filter(Boolean).map(src => normalizeUrl(src, url)).filter(Boolean);
-    const details = p => {
-        const offer = items(p.offers)[0] ?? {};
-        return { title: p.name ?? null, sku: p.sku ?? null, price: offer.price ?? offer.lowPrice ?? null,
-            currency: offer.priceCurrency ?? null, availability: offer.availability ?? null };
-    };
-    return { ...details(product), brand: product.brand?.name ?? product.brand ?? null,
-        images: dedupe ? [...new Set(images)] : images, variants: items(product.hasVariant).map(details) };
-}
-
 export function extractFormats(data, formats, $, html, url, origin, scope, metadata) {
     if (formats.has('accessibility')) data.accessibility = reviewMarkup($);
     if (formats.has('proofread')) data.proofread = checkCopy($, formats.get('proofread').replacements);
@@ -136,7 +129,10 @@ export function extractFormats(data, formats, $, html, url, origin, scope, metad
         if (formats.get('links')?.includeText)
             data.linksWithText = assets.detailedLinks.map(link => ({ url: link.toUrl, text: link.anchorText ?? '' }));
     }
-    if (formats.has('product')) data.product = productData(metadata, url, formats.get('product').dedupeImages !== false);
+    if (formats.has('product')) {
+        data.products = catalog(metadata.schemaOrg, url, formats.get('product').dedupeImages !== false);
+        data.product = data.products[0] ?? null;
+    }
     if (formats.has('branding')) {
         const resolve = src => src ? normalizeUrl(src, url) : null;
         const css = $('style').text() + '\n' + $('[style]').map((_, el) => $(el).attr('style')).get().join('\n');

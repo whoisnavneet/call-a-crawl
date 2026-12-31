@@ -1,3 +1,4 @@
+import { grammar } from './page-audit.js';
 import { enrichImages } from './image-inspection.js';
 import { load } from 'cheerio';
 import { extractFormats, formatsFor } from './formats.js';
@@ -15,7 +16,7 @@ const DEFAULT_USER_AGENT = 'Call-a-Crawl/0.9.3-beta.2 (Webline Cloud; +https://c
  * internal/external links, and rich structured metadata (JSON-LD, OpenGraph, Twitter).
  * Features autonomous adaptive HTTP-to-Playwright escalation.
  */
-export async function scrapeUrl(options, allowedOrigin, pool) {
+export async function scrapeUrl(options, allowedOrigin, pool, sessionState) {
     const fail = (error, statusCode) => ({ success: false, error, statusCode });
     let formats;
     try {
@@ -44,7 +45,12 @@ export async function scrapeUrl(options, allowedOrigin, pool) {
             return fail('Network capture requires exact same-origin paths without queries');
         urls.add(target.href);
     }
-    const render = Boolean(options.forceBrowser || screenshot || mobile || expressions || urls.size);
+    const wcag = formats.has('wcag'), designSystem = formats.has('designSystem');
+    if (sessionState && (!allowedOrigin || !pool || raw || urls.size || formats.has('grammar') ||
+        formats.get('markdown')?.sourcePreference?.includes('markdown-direct') ||
+        formats.get('images')?.enrich || formats.get('images')?.dedupe))
+        return fail('Saved sessions require rendered outputs only. Disable raw sources, network capture, grammar and image downloads.');
+    const render = Boolean(wcag || designSystem || sessionState || options.forceBrowser || screenshot || mobile || expressions || urls.size);
     if (allowedOrigin && render && !pool) return fail('Enable --allow-browser for browser capture');
     const needsDom = [...formats.keys()].some(k => !['rawHtml', 'rawBase64'].includes(k));
     const data = {};
@@ -87,7 +93,7 @@ export async function scrapeUrl(options, allowedOrigin, pool) {
         const pw = new PlaywrightFetcher(userAgent, origin, subdomainMode);
         try {
             const capture = launcher => pw.fetch(norm, 'domcontentloaded', {
-                restrictedOrigin: allowedOrigin,
+                restrictedOrigin: allowedOrigin, sessionState, wcag, designSystem, devices:formats.get('mobile')?.devices,
                 waitForSelector: options.waitForSelector, waitForMs: options.waitForMs,
                 allowCrossOrigin: true, publicOnly: true, screenshot, mobile, expressions,
                 urls: urls.size ? urls : undefined,
@@ -107,6 +113,11 @@ export async function scrapeUrl(options, allowedOrigin, pool) {
         if (formats.size === 1) return { success: true, data };
     }
     const $ = load(html);
+    if (formats.has('grammar')) {
+        if (process.env.CAC_LANGUAGETOOL !== '1') return fail('Enable the local LanguageTool server first');
+        try { data.grammar = await grammar($,formats.get('grammar').language); }
+        catch { return fail('Check LanguageTool on 127.0.0.1:8081 and the selected language'); }
+    }
     const structuredMeta = extractStructuredMetadata(html, finalUrl, $);
     const metadata = {
         title: structuredMeta.title,

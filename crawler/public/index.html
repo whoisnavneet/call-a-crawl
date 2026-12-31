@@ -1156,7 +1156,28 @@ main>* { min-width:0; }
           <button class="btn-sm" id="segment-show">Show segments</button>
           <button class="btn-sm" id="segment-export">Download CSV</button>
         </div>
+        <div class="row" style="margin:10px 0">
+          <label>Saved filters<select id="ins-profile"><option value="">Ad hoc</option></select></label>
+          <label>Name<input maxlength="80" id="ins-name" placeholder="Product pages"></label>
+          <label>URL pattern (RE2)<input maxlength="256" id="ins-pattern" placeholder="/products/"></label>
+          <label>HTTP status<input id="ins-status" placeholder="2xx"></label>
+          <label>Min depth<input type="number" min="0" max="50" value="0" id="ins-min"></label>
+          <label>Max depth<input type="number" min="0" max="50" value="50" id="ins-max"></label>
+          <button class="btn-sm" id="ins-save">Save filters</button><button class="btn-sm" id="ins-delete">Delete filters</button>
+        </div>
+        <small>Save a profile to apply its URL pattern, status and depth to reports and CSV.</small>
         <div id="segment-output" aria-live="polite"></div>
+        <div class="row" style="margin:12px 0">
+          <button id="ins-dashboard" class="btn-sm">12-run dashboard</button>
+          <label>Similarity %<input id="ins-sim" type="number" min="40" max="100" value="80"></label>
+          <label>Page offset<input id="ins-offset" type="number" min="0" value="0"></label>
+          <button id="ins-clusters" class="btn-sm">Compare 200 pages</button>
+        </div>
+        <details><summary>Filter recorded requests</summary>
+          <div class="row" id="ins-traffic-fields"></div>
+          <button id="ins-traffic" class="btn-sm">Show 50 slowest matches</button>
+        </details>
+        <div id="ins-output" style="overflow:auto;max-height:420px" aria-live="polite"></div>
       </details>
       <div class="seo-grid">
         <section class="seo-panel">
@@ -1400,6 +1421,12 @@ main>* { min-width:0; }
     <details class="extract-options" id="extract-options">
       <summary>Choose output formats</summary>
       <div class="extract-grid" id="extract-fields"></div>
+      <div class="row">
+        <label>Mobile checks<select id="audit-devices"><option value="">Phone only</option><option value="all">Compact, phone, landscape and tablet</option></select></label>
+        <label>LanguageTool language<input id="audit-language" value="auto" placeholder="en-US"></label>
+        <label class="personal-only"><input type="checkbox" id="audit-session"> Use approved form session</label>
+      </div>
+      <small>Design tokens, WCAG checks and mobile checks use Chromium. Session mode requires a local profile and excludes raw HTML, network bodies and stored previews.</small>
       <div class="row">
         <label style="flex:1">CSS rules (JSON array)<textarea id="extract-rules" placeholder='[{"name":"price","selector":".price"}]'></textarea></label>
         <label style="flex:1">XPath (one per line)<textarea id="extract-paths" placeholder="//main/h1"></textarea></label>
@@ -2181,7 +2208,7 @@ function renderCrawlSpaces(crawls) {
 }
 
 window.switchActiveCrawl = async function(id) {
-  for (const id of ['segment-output','history-data','change-data','find-results']) $(id).replaceChildren();
+  for (const id of ['ins-output','segment-output','history-data','change-data','find-results']) $(id).replaceChildren();
   current = id;
   const sel = $('crawls');
   if (sel && sel.value !== id) sel.value = id;
@@ -2923,7 +2950,7 @@ $('btn-clear-history')?.addEventListener('click', async () => {
 const subtabs = ['raw-md', 'meta', 'clean-html', 'raw-html', 'links', 'extra'];
 const formatLabels = { markdown:'Markdown',metadata:'Metadata',html:'Clean HTML',rawHtml:'Raw HTML',links:'Links & text',
   emails:'Emails', phoneNumbers:'International phones', images:'Image details', json:'Structured JSON',
-  product:'Product', branding:'Branding', accessibility:'Accessibility', proofread:'Spelling & repetition',
+  product:'Products & variants', designSystem:'Design tokens', wcag:'WCAG checks', grammar:'Local LanguageTool', branding:'Branding', accessibility:'Accessibility', proofread:'Spelling & repetition',
   rawBase64:'Raw Base64', screenshot:'Screenshot', mobile:'Mobile usability' };
 for (const [key, caption] of Object.entries(formatLabels)) {
   const label = document.createElement('label');
@@ -2936,6 +2963,8 @@ for (const [key, caption] of Object.entries(formatLabels)) {
 }
 function selectedFormats() {
   const formats = [...$('extract-fields').querySelectorAll('input:checked')].map(({value}) => {
+    if (value === 'mobile' && $('audit-devices').value) return {type:value,devices:['compact','phone','landscape','tablet']};
+    if (value === 'grammar') return {type:value,language:$('audit-language').value.trim()||'auto'};
     if (value === 'links') return {type:value,includeText:true};
     if (value === 'markdown') return {type:value,sourcePreference:$('md-preference').value==='auto'?
       ['markdown-direct','html-conversion']:[$('md-preference').value]};
@@ -3014,6 +3043,7 @@ $('btn-run-scrape')?.addEventListener('click', async () => {
     const payload = {
       url,
       formats: selectedFormats(),
+      useFormSession:$('audit-session').checked,
       captureMinutes:Number($('shot-ttl').value)||undefined,
       onlyMainContent: $('scrape-main-content').checked,
       forceBrowser: $('scrape-force-browser').checked,
@@ -3022,7 +3052,7 @@ $('btn-run-scrape')?.addEventListener('click', async () => {
     };
     const res = await api('/scrape', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(payload.useFormSession?{'x-cac-session':'use'}:{}) },
       body: JSON.stringify(payload),
     });
 
@@ -3578,9 +3608,93 @@ $('shots-run').onclick=async e=>{
   finally { button.disabled=false; }
 };
 
+const profileFields = {name:'ins-name',group:'segment-group',search:'segment-search',urlPattern:'ins-pattern',
+    status:'ins-status',minDepth:'ins-min',maxDepth:'ins-max'};
+const profileMenu = $('ins-profile');
+let savedProfiles = [];
+const insightOutput = $('ins-output');
+const postInsight = (path,data)=>api(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+async function refreshProfiles(selected='') {
+  try {
+    savedProfiles = (await api('/segment-profiles')).profiles;
+    profileMenu.replaceChildren(new Option('Ad hoc',''),...savedProfiles.map(p=>new Option(p.name,p.name)));
+    profileMenu.value=selected;
+  } catch(e) { insightOutput.textContent=e.message; }
+}
+profileMenu.onchange=()=>{
+  const p=savedProfiles.find(item=>item.name===profileMenu.value)??{group:'directory',minDepth:0,maxDepth:50};
+  for(const [field,id] of Object.entries(profileFields)) $(id).value=p[field]??'';
+};
+for (const id of Object.values(profileFields)) $(id).addEventListener('input',()=>{profileMenu.value='';});
+$('ins-save').onclick=async()=>{
+  try {
+    const p=Object.fromEntries(Object.entries(profileFields).map(([key,id])=>[key,$(id).type==='number'?Number($(id).value):$(id).value.trim()]));
+    if(savedProfiles.some(item=>item.name===p.name) && !confirm('Replace saved filters for '+p.name+'?')) return;
+    const saved=await postInsight('/segment-profiles',p);
+    await refreshProfiles(saved.name);
+    $('segment-show').click();
+  } catch(e){insightOutput.textContent=e.message;}
+};
+$('ins-delete').onclick=async()=>{
+  if(!profileMenu.value || !confirm('Delete '+profileMenu.value+'?')) return;
+  try {
+    await api('/segment-profiles/'+encodeURIComponent(profileMenu.value),{method:'DELETE'});
+    await refreshProfiles();
+    profileMenu.onchange();
+    $('segment-output').replaceChildren();
+  } catch(e){insightOutput.textContent=e.message;}
+};
+refreshProfiles();
+$('audit-session').onchange=()=>{
+  if($('audit-session').checked) for(const box of $('extract-fields').querySelectorAll('input'))
+    if(['rawHtml','rawBase64','grammar'].includes(box.value)) box.checked=false;
+};
+const networkFields={host:'Hostname',type:'Resource type',method:'Method',mime:'MIME contains',status:'HTTP status',minMs:'Min ms',minBytes:'Min bytes'};
+for (const [key,title] of Object.entries(networkFields)) {
+  const label=document.createElement('label'),input=document.createElement('input');
+  input.id='traffic-'+key;
+  if(key.startsWith('min')) {input.type='number';input.min='0';}
+  label.append(title,input); $('ins-traffic-fields').append(label);
+}
+let insightRequest=0;
+for(const kind of ['dashboard','clusters','traffic']) $('ins-'+kind).onclick=async()=>{
+  if(!current) return;
+  const job=current, seq=++insightRequest;
+  insightOutput.textContent='Reading saved crawl…';
+  try {
+    const options=kind==='clusters'?{threshold:Number($('ins-sim').value),offset:Number($('ins-offset').value)}:
+      kind==='dashboard'?{profile:profileMenu.value,group:$('segment-group').value,search:$('segment-search').value}:{limit:50};
+    if(kind==='traffic') for(const key of Object.keys(networkFields)){
+      const v=$('traffic-'+key).value.trim();
+      if(v) options[key]=key.startsWith('min')?Number(v):v;
+    }
+    const result=await postInsight('/crawls/'+encodeURIComponent(job)+'/'+kind,options);
+    if(current!==job || seq!==insightRequest) return;
+    const rows=kind==='dashboard'?result:kind==='traffic'?result.rows:result.groups.flatMap(g=>
+      g.matches.map(m=>({reference:g.representative,match:m.url,similarity:m.percent+'%'})));
+    insightOutput.textContent=kind==='clusters'?result.scanned+' pages scanned · '+result.skipped+' too short · '+result.groups.length+' groups':
+      kind==='traffic'?result.total+' matches · '+result.bytes+' bytes':'Completed runs for this start URL';
+    if(!rows.length){insightOutput.append(' · No results');return;}
+    const table=document.createElement('table'),head=table.createTHead().insertRow();
+    const keys=Object.keys(rows[0]);
+    for(const k of keys){const th=document.createElement('th');th.textContent=k;head.append(th);}
+    const body=table.createTBody();
+    for(const item of rows){
+      const tr=body.insertRow();
+      for(const k of keys){
+        const cell=tr.insertCell();cell.textContent=item[k]??'—';
+        if(kind==='dashboard' && k==='successful' && item.pages){
+          const meter=document.createElement('meter');meter.max=item.pages;meter.value=item[k];
+          meter.title=Math.round(100*item[k]/item.pages)+'% successful';cell.append(' ',meter);
+        }
+      }
+    }
+    insightOutput.append(table);
+  } catch(e){if(job===current && seq===insightRequest) insightOutput.textContent=e.message;}
+};
 function segmentUrl() {
   return '/crawls/' + encodeURIComponent(current) + '/segments?' + new URLSearchParams({
-    group:$('segment-group').value, search:$('segment-search').value.trim()
+    profile:profileMenu.value, group:$('segment-group').value, search:$('segment-search').value.trim()
   });
 }
 $('segment-export').onclick = () => { if (current) location.href = '/api' + segmentUrl() + '&format=csv'; };
