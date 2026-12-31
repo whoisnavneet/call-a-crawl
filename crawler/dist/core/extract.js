@@ -48,15 +48,17 @@ export function extractPage(html, finalUrl, startOrigin, subdomainMode = 'apex_w
     };
 }
 /** A thin document that depends on client-side JavaScript to populate its content. */
-export function isLikelyJsShell(html) {
-    const $ = cheerio.load(html);
-    const words = countWords(bodyText($));
+export function isLikelyJsShell(html, document) {
+    if (!/<(?:no)?script[\s/>]/i.test(html)) return false;
+    const $ = document ?? cheerio.load(html);
     const hasScripts = $('script[src], script[type="module"]').length > 0 || $('script').length > 1;
     const hasRoot = $('#root, #app, #__next, #__nuxt, #___gatsby, [data-reactroot], app-root').length > 0;
     const noscriptHint = /javascript/i.test($('noscript').text());
     const emptyRoot = $('#root:empty, #app:empty, [data-reactroot]:empty, #__next:empty').length > 0;
     if (emptyRoot && hasScripts)
         return true;
+    if (!hasScripts && !noscriptHint) return false;
+    const words = countWords(bodyText($));
     if (words < 30) {
         return (hasScripts && hasRoot) || noscriptHint || (hasScripts && words < 5);
     }

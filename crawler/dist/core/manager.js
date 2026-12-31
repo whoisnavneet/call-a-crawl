@@ -4,7 +4,7 @@ import { CrawlEngine } from './engine.js';
 import { PlaywrightFetcher } from './fetchers.js';
 import { GraphDataService } from './graph.js';
 import { LIMITS, } from './types.js';
-import { scopeFilter, assertPublicTarget, isAllowedScope, normalizeUrl } from './url.js';
+import { negotiationHeaders, scopeFilter, assertPublicTarget, isAllowedScope, normalizeUrl } from './url.js';
 import { dispatchWebhook } from './scheduler.js';
 export const defaultBrowserFactory = (o) => new PlaywrightFetcher(o.userAgent, new URL(o.startUrl).origin, o.subdomainMode);
 function clamp(v, def, min, max) {
@@ -47,6 +47,7 @@ export class CrawlManager {
             subdomainMode: input.subdomainMode ?? 'apex_www',
             maxRetries: clamp(input.maxRetries ?? 2, 2, 0, 5),
             allowPrivateNetwork: this.allowPrivate,
+            requestHeaders: negotiationHeaders(input.requestHeaders),
             listOnly: input.listOnly === true,
             includePattern: input.includePattern || '',
             excludePattern: input.excludePattern || '',

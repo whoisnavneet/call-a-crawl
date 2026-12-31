@@ -9,7 +9,7 @@ import { httpFetch } from './fetchers.js';
 import { extractMainContent } from './readability.js';
 import { allowAll, disallowAll, parseRobots } from './robots.js';
 import { fetchAndParseSitemap } from './sitemap.js';
-import { scopeFilter, isAllowedScope } from './url.js';
+import { negotiationHeaders, scopeFilter, isAllowedScope } from './url.js';
 export function resolveErrorCode(status, outcome, error) {
     if (outcome === 'success')
         return null;
@@ -81,9 +81,10 @@ function httpVerdict(r) {
         return { outcome: 'http_error', fallback: null };
     if (r.html === null)
         return { outcome: 'non_html', fallback: null };
-    if (isLikelyJsShell(r.html))
-        return { outcome: 'js_shell', fallback: 'js_shell' };
-    return { outcome: 'ok', fallback: null };
+    const document = load(r.html);
+    if (isLikelyJsShell(r.html, document))
+        return { outcome: 'js_shell', fallback: 'js_shell', document };
+    return { outcome: 'ok', fallback: null, document };
 }
 function toAttempt(method, outcome, r, message) {
     const a = { method, outcome, status: r.status, durationMs: r.durationMs };
@@ -111,6 +112,7 @@ export class CrawlEngine {
         this.id = id;
         this.opts = opts;
         this.allowed = scopeFilter(opts);
+        this.headers = negotiationHeaders(opts.requestHeaders);
         this.makeBrowser = makeBrowser;
         this.startOrigin = new URL(opts.startUrl).origin;
     }
@@ -268,8 +270,9 @@ export class CrawlEngine {
     }
     fetchDocument(url) {
         const auth = this.#authorization;
+        const headers = new URL(url).origin === new URL(this.opts.startUrl).origin ? this.headers : {};
         return httpFetch(url, this.startOrigin, this.opts.userAgent, false, this.opts.subdomainMode,
-            false, this.abortController.signal, auth ? { authorization: auth } : undefined,
+            false, this.abortController.signal, auth ? { ...headers, authorization: auth } : headers,
             auth ? { origin: this.startOrigin, publicOnly: true } : undefined);
     }
     fetchRobotsWithAuth(url) {
@@ -296,7 +299,10 @@ export class CrawlEngine {
                     return allowAll;
                 }
                 this.store.log(this.id, 'info', 'robots.txt loaded');
-                return parseRobots(r.html, this.opts.userAgent);
+                const rules = parseRobots(r.html, this.opts.userAgent);
+                if (rules.warnings.length)
+                    this.store.log(this.id,'warn','Check robots.txt • ' + rules.warnings.join(', '));
+                return rules;
             })();
         }
         return this.robotsPromise;
@@ -361,6 +367,7 @@ export class CrawlEngine {
         if (!this.#authorization && hv.fallback === "js_shell" && !detectChallenge(http.html, http.status)) {
             fallbackReason = hv.fallback;
             let b = await this.browserFetch(url, 'domcontentloaded');
+            if (this.stopped) return;
             if (b) {
                 const bv = this.browserVerdict(b);
                 attempts.push(toAttempt('playwright:domcontentloaded', bv, b));
@@ -374,6 +381,7 @@ export class CrawlEngine {
                 }
                 if (!b.unavailable && b.status >= 200 && b.status < 300 && !detectChallenge(b.html, b.status) && (b.error || (b.html !== null && isLikelyJsShell(b.html)))) {
                     const c = await this.browserFetch(url, 'commit');
+                    if (this.stopped) return;
                     if (c) {
                         attempts.push(toAttempt('playwright:commit', this.browserVerdict(c), c));
                         if (c.html !== null && !c.error)
@@ -456,7 +464,7 @@ export class CrawlEngine {
         page.errorCode = resolveErrorCode(status, outcome, error);
         const extracted = final.html !== null && (status ?? 0) < 400 && final.status !== null && !final.crossOriginRedirect;
         if (extracted) {
-            const document = load(final.html);
+            const document = final === http && hv.document ? hv.document : load(final.html);
             if (this.opts.reviewPages) {
                 page.accessibility = reviewMarkup(document);
                 page.proofread = checkCopy(document);
@@ -495,7 +503,7 @@ export class CrawlEngine {
                 page.quality = computeExtractionQuality(final.html, ex.wordCount, main.wordCount, Boolean(page.title), Boolean(page.description), page.h1.length > 0);
             }
             if (method === 'playwright' && http.html !== null) {
-                const rawEx = extractPage(http.html, http.finalUrl, this.startOrigin, this.opts.subdomainMode);
+                const rawEx = extractPage(http.html, http.finalUrl, this.startOrigin, this.opts.subdomainMode, hv.document);
                 page.jsDiff = {
                     rawWords: rawEx.wordCount,
                     renderedWords: page.wordCount,

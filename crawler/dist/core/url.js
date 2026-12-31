@@ -182,3 +182,19 @@ export async function assertPublicTarget(url) {
         }
     }
 }
+
+// These public negotiation fields can safely be part of a saved job.
+// Credentials, cookies and arbitrary header names never enter the job.
+export function negotiationHeaders(input) {
+    if (input == null) return {};
+    if (typeof input !== 'object' || Array.isArray(input)) throw Error('Expected header fields');
+    const out = {};
+    for (const [key,value] of Object.entries(input)) {
+        const name=key.toLowerCase();
+        if (!['accept-language','cache-control','accept'].includes(name) ||
+            typeof value !== 'string' || !/^[\x20-\x7e]{1,256}$/.test(value))
+            throw Error('Use only Accept, Accept-Language or Cache-Control with short, printable values.');
+        out[name]=value;
+    }
+    return out;
+}

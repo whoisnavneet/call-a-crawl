@@ -15,6 +15,10 @@ import { verifyDestination } from './core/asset-db.js';
 const page = readFileSync(new URL('../public/account.html', import.meta.url), 'utf8');
 const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version;
 
+export function defaultInstanceLabel(value = hostname()) {
+    return value.replace(/[^\p{L}\p{N} ._-]/gu, '-').trim().slice(0,64) || 'Call-a-Crawl';
+}
+
 function settings(body) {
     const label = String(body.label || '').trim();
     const budget = Number(body.budget);
@@ -90,7 +94,7 @@ export async function serveInstance({ db, port = 3001, setup = false }) {
         reply.type('text/html; charset=utf-8').send(page));
     control.get('/account/state', async req => {
         const u = accounts.lookup(req.raw.session);
-        return { mode, label: config?.label || hostname(), budget: config?.budget || LIMITS.memoryBudgetMb,
+        return { mode, label: config?.label || defaultInstanceLabel(), budget: config?.budget || LIMITS.memoryBudgetMb,
             hostname: config?.hostname || '', name: u?.name, admin: !!u?.admin, temporary: !!u?.temporary,
             users: u?.admin ? accounts.list() : undefined };
     });

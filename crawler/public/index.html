@@ -654,6 +654,7 @@ main>* { min-width:0; }
         <div class="row">
           <label>Include URLs <input id="include-pattern" maxlength="256" placeholder="RE2, e.g. /products/"></label>
           <label>Exclude URLs <input id="exclude-pattern" maxlength="256" placeholder="RE2, e.g. /cart/"></label>
+          <label>HTTP language <input id="crawl-language" maxlength="256" placeholder="en-IN, en"></label>
           <label>User agent <input id="crawl-agent" maxlength="300" placeholder="Call-a-Crawl default"></label>
         </div>
         <div class="row">
@@ -1250,6 +1251,7 @@ main>* { min-width:0; }
         <div class="row" style="gap:8px">
           <select id="compare-target-crawl" style="min-width:240px"></select>
           <label title="Match only the two start origins by path and query"><input id="align-origins" type="checkbox"> Match staging paths for pages</label>
+          <button class="btn-sm" id="check-external" title="Use the selected crawl as recorded evidence. Unknown means no response was recorded.">Check external links</button>
           <button class="btn-sm" id="show-changes">Compare pages</button>
           <button class="btn-sm" id="btn-run-compare">Compare Audits</button>
         </div>
@@ -2720,6 +2722,7 @@ $('start').addEventListener('click', async () => {
         reviewPages: $('review-pages').checked,
         useBasicAuth: $('use-basic-auth').checked,
         enableExtractionQuality: Boolean($('enableExtractionQuality')?.checked),
+        requestHeaders: $('crawl-language').value.trim() ? {'accept-language':$('crawl-language').value.trim()} : {},
         listOnly: $('list-only').checked, userAgent: $('crawl-agent').value,
         includePattern: $('include-pattern').value, excludePattern: $('exclude-pattern').value,
         seedUrls: $('seeds').value,
@@ -3590,6 +3593,15 @@ $('show-history').onclick = () => {
       rows.map(c=>[new Date(c.date).toLocaleString(),c.pages,c.healthScore ?? "—",c.errors,c.words,c.avgMs,c.issues,c.urgent,
         c.id===current?'Selected':actionButton('Use baseline',()=>compareWith(c.id))]));
   });
+};
+$('check-external').onclick=()=>{
+  const root=$('change-data'), baseline=$('compare-target-crawl').value;
+  const run=offset=>showReport('external',{baseline,offset},root,({total,observed,errors,links,snapshot})=>{
+    root.append('Recorded '+new Date(snapshot).toLocaleString()+' · '+errors+' HTTP errors · '+(total-observed)+' unknown · ');
+    pagination(root,offset,total,run);
+    reportTable(root,['Source','Destination','Anchor','HTTP'],links.map(l=>[l.source,l.destination,l.anchor,l.status??'Unknown']));
+  });
+  run(0);
 };
 function compareWith(baseline) {
   const root=$('change-data'), alignOrigins=$('align-origins').checked;
@@ -4827,7 +4839,7 @@ $('btn-add-custom-rule')?.addEventListener('click', () => addCustomRuleRow());
 
 const crawlProfileFields = ['maxPages','maxDepth','concurrency','delayMs','minJitterMs','maxJitterMs','robots',
   'subdomainMode','maxRetries','review-pages','enableExtractionQuality','list-only','include-pattern',
-  'exclude-pattern','crawl-agent'];
+  'exclude-pattern','crawl-agent','crawl-language'];
 let crawlProfiles = [];
 async function editProfiles(action) {
   const message = $('profile-message');

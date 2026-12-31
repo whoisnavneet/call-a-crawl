@@ -145,3 +145,18 @@ export function comparePages(db, current, { baseline, offset=0, limit=20, pageUr
     }
     return { baseline,current,counts,total,changes };
 }
+
+// Match recorded responses only. This never follows arbitrary outbound links.
+export function externalObservations(db,current,{baseline,offset=0,limit=20}) {
+    range(limit,1,50); range(offset,0,10000000);
+    const snapshot=db.prepare('SELECT created_at,state FROM crawls WHERE id=?').get(baseline || '');
+    if (!snapshot || snapshot.state !== 'completed') throw Error('Select a completed crawl of the external site.');
+    const join=` FROM links l LEFT JOIN pages p ON p.crawl_id=? AND p.url=l.to_url
+        WHERE l.crawl_id=? AND l.internal=0`;
+    const totals=db.prepare(`SELECT COUNT(*) total,COUNT(p.status_code) observed,
+        COUNT(*) FILTER(WHERE p.status_code >= 400) errors`+join).get(baseline,current);
+    const links=db.prepare(`SELECT l.from_url source,l.to_url destination,l.anchor_text anchor,
+        p.status_code status`+join+` ORDER BY (p.status_code>=400) DESC,l.from_url,l.to_url LIMIT ? OFFSET ?`)
+        .all(baseline,current,limit,offset);
+    return { ...totals, links, snapshot:snapshot.created_at };
+}

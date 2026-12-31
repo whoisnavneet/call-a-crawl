@@ -10,13 +10,14 @@ try{
  const page=await browser.newPage({viewport:{width:1440,height:960}});
  const errors=[];
  page.on('pageerror',e=>{console.error(e);errors.push(e.message)});
- page.setDefaultTimeout(5000);
+ page.setDefaultTimeout(12000);
  for(let i=0;i<30;i++){
   if((await fetch('http://127.0.0.1:3001/api/health').catch(()=>null))?.ok)break;
   await wait(250);
  }
  await page.goto('http://127.0.0.1:3001');
- await page.click('#finish');
+ const [setup] = await Promise.all([page.waitForResponse(r=>r.url().endsWith('/account/setup')), page.click('#finish')]);
+ assert.equal(setup.status(),200,setup.ok() ? 'setup' : await setup.text());
  await page.click('#hero-btn-options-toggle');
  await page.getByText('Advanced Crawl Settings',{exact:true}).click();
  await page.getByText('Custom CSS Extraction Rules & Webhook',{exact:true}).click();

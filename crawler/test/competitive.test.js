@@ -199,3 +199,49 @@ test('interrupted work reuses queue, replaces stale child rows and preserves com
     assert.deepEqual(db.all('SELECT url FROM assets').map(r=>r.url),[root+'new']);
     assert.equal(db.allLinks('a').length,0);
 });
+
+import { defaultInstanceLabel } from '../dist/instance.js';
+import { parseRobots } from '../dist/core/robots.js';
+import { isLikelyJsShell } from '../dist/core/extract.js';
+import { externalObservations } from '../dist/core/research.js';
+import { negotiationHeaders } from '../dist/core/url.js';
+
+test('first run label stays within setup limits on long and unusual hostnames',()=>{
+    assert.equal(defaultInstanceLabel('mac/runner!'),'mac-runner-');
+    assert.equal(defaultInstanceLabel('host'.repeat(25)).length,64);
+    assert.ok(defaultInstanceLabel(' '));
+});
+test('equally specific robots groups combine, warnings surface, scripts still trigger rendering',()=>{
+    const rules=parseRobots('bad\nUser-agent: *\nDisallow: /\nUser-agent: Test\nDisallow: /a\nUser-agent: Test\nDisallow: /b\nAllow: /b/open','Test');
+    assert.equal(rules.allowed(root+'a'),false);
+    assert.equal(rules.allowed(root+'b'),false);
+    assert.equal(rules.allowed(root+'b/open'),true);
+    assert.equal(rules.allowed(root+'other'),true);
+    assert.equal(rules.warnings.length,1);
+    assert.equal(isLikelyJsShell('<main>Plain</main>'),false);
+    assert.equal(isLikelyJsShell('<div id="root"></div><script src="app.js"></script>'),true);
+});
+test('external evidence stays within the selected snapshot and distinguishes unknown',t=>{
+    const db=fixture(t);
+    db.createCrawl('b',{startUrl:'https://outside.example/'},'completed');
+    db.savePage('b',page('',{url:'https://outside.example/',statusCode:404}));
+    db.addLinks('a',root,[],['https://outside.example/','https://other.example/']);
+    const result=externalObservations(db.db,'a',{baseline:'b'});
+    assert.deepEqual([result.total,result.observed,result.errors],[2,1,1]);
+    assert.equal(result.links[0].source,root);
+    assert.equal(result.links[1].status,null);
+});
+test('reject secret and malformed headers and restrict negotiation to original host',async t=>{
+    for (const fields of [{Cookie:'x'},{Authorization:'x'},{Accept:'x\r\ny'}])
+        assert.throws(()=>negotiationHeaders(fields));
+    const db=fixture(t);
+    const headers=[];
+    t.mock.method(globalThis,'fetch',async (url,opts)=>{
+        headers.push(opts.headers['accept-language']);
+        return new Response('ok');
+    });
+    const engine=new CrawlEngine(db,'a',{startUrl:root,userAgent:'Test',requestHeaders:{'Accept-Language':'en-IN'}});
+    await engine.fetchDocument(root);
+    await engine.fetchDocument('https://www.example.org/');
+    assert.deepEqual(headers,['en-IN',undefined]);
+});

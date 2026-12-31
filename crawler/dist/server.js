@@ -2,7 +2,7 @@ import { sessionFor } from './core/form-session.js';
 import { profiles, report, networkReport, clusters, dashboard } from './core/insights.js';
 import { saveProfile } from './core/insights.js';
 import { BrowserPool } from './core/browser-pool.js';
-import { comparePages, history, searchPages } from './core/research.js';
+import { externalObservations, comparePages, history, searchPages } from './core/research.js';
 import { Captures, screenshotBatch } from './core/screenshots.js';
 import { segmentsCsv } from './core/segments.js';
 import { Readable } from 'node:stream';
@@ -134,7 +134,7 @@ export function buildServer(manager, port = 3001, options = {}) {
                 .send(Readable.from(files,{ objectMode:false }));
         } catch (err) { return reply.code(400).send({error:err.message}); }
     });
-    for (const [route, action] of Object.entries({ search:searchPages, changes:comparePages, history })) {
+    for (const [route, action] of Object.entries({ search:searchPages, changes:comparePages, external:externalObservations, history })) {
         app.post('/api/crawls/:id/'+route, { bodyLimit:16384 }, async (req,reply) => {
             if (!manager.store.getCrawl(req.params.id)) return reply.code(404).send({error:'Unknown crawl'});
             try { return action(manager.store.db,req.params.id,req.body ?? {}); }
@@ -238,6 +238,7 @@ export function buildServer(manager, port = 3001, options = {}) {
                 name: body.name,
                 reviewPages: body.reviewPages === true,
                 enableExtractionQuality: body.enableExtractionQuality,
+                requestHeaders: body.requestHeaders,
                 listOnly: body.listOnly, includePattern: body.includePattern, excludePattern: body.excludePattern,
                 customRules: Array.isArray(body.customRules) ? body.customRules : undefined,
                 webhookUrl: typeof body.webhookUrl === 'string' ? body.webhookUrl.trim() : undefined,
@@ -262,7 +263,7 @@ export function buildServer(manager, port = 3001, options = {}) {
                 return reply.code(400).send({error:'Use up to 30 profiles and 30 rules per profile.'});
             const fields = ['maxPages','maxDepth','concurrency','delayMs','minJitterMs','maxJitterMs','robots',
                 'subdomainMode','maxRetries','review-pages','enableExtractionQuality','list-only','include-pattern',
-                'exclude-pattern','crawl-agent'];
+                'exclude-pattern','crawl-agent','crawl-language'];
             const pick = (record,keys) => Object.fromEntries(keys.filter(k=>['string','boolean'].includes(typeof record?.[k]))
                 .map(k=>[k,record[k]]));
             profiles.push({name, settings:pick(settings,fields),
