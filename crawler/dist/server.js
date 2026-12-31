@@ -116,7 +116,7 @@ export function buildServer(manager, port = 3001, options = {}) {
         }
         return reply.type('text/html; charset=utf-8').send(html);
     });
-    app.get('/api/health', async () => ({ ok: true, version: '0.9.3-beta.2', product: 'Call-a-Crawl by Webline Cloud', author: 'Created by Navneet Kumar (https://whoisnavneet.com)' }));
+    app.get('/api/health', async () => ({ ok: true, version: '0.9.3-beta.3', product: 'Call-a-Crawl by Webline Cloud', author: 'Created by Navneet Kumar (https://whoisnavneet.com)' }));
     const browserPool = new BrowserPool();
     const captures = new Captures();
     app.addHook('onClose', async () => { captures.close(); await browserPool.close(); });
@@ -662,7 +662,7 @@ export function buildServer(manager, port = 3001, options = {}) {
             isRunning: manager.isRunning(c.id),
         }));
         return {
-            version: '0.9.3-beta.2',
+            version: '0.9.3-beta.3',
             nodeName: manager.store.getSetting('nodeName', os.hostname()),
             uptimeSec: Math.floor(process.uptime()),
             system: {
@@ -977,7 +977,7 @@ export function buildServer(manager, port = 3001, options = {}) {
                 concurrency: 3,
                 delayMs: 100,
                 respectRobots: true,
-                userAgent: 'Call-a-Crawl/0.9.3-beta.2',
+                userAgent: 'Call-a-Crawl/0.9.3-beta.3',
                 subdomainMode: 'apex_www',
                 maxRetries: 2,
                 allowPrivateNetwork: false,
@@ -1048,7 +1048,7 @@ export function buildServer(manager, port = 3001, options = {}) {
             timestamp: new Date().toISOString(),
             system: {
                 node: os.hostname(),
-                version: '0.9.3-beta.2',
+                version: '0.9.3-beta.3',
             },
         };
         const result = await dispatchWebhook(body.url, testPayload, body.secret);

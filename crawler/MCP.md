@@ -138,9 +138,9 @@ Add --download-dir with an existing directory to enable capture_screenshots for 
 
 See [advanced extraction and reports](README.md#advanced-extraction-and-reports-in-beta2) for JSON schema, source preference, phone and image settings and the search_pages, crawl_history and compare_crawls tools.
 
-## Development branch additions
+## Beta.3 additions
 
-Read-only tools include segment_profiles (no arguments), crawl_dashboard (crawlId and optional profile), crawl_clusters and crawl_traffic. Use the REST options from [Advanced audits](README.md#advanced-audits-on-the-development-branch) and include crawlId. Pass profile to crawl_segments to reuse saved desktop filters. Only desktop and REST manage profiles. No tool sends data to Google.
+Read-only tools include segment_profiles (no arguments), crawl_dashboard (crawlId and optional profile), crawl_clusters and crawl_traffic. Use the REST options from [Advanced audits](README.md#advanced-audits-in-beta3) and include crawlId. Pass profile to crawl_segments to reuse saved desktop filters. Only desktop and REST manage profiles. No tool sends data to Google.
 
 For scrape_page, product returns multiple groups and variants. To run designSystem, wcag or a mobile devices array, enable --allow-browser and set --allow-origin for the authorized HTTPS site. For grammar use the separate local LanguageTool setup. An example formats array is `["designSystem","wcag",{"type":"mobile","devices":["compact","tablet"]}]`.
 

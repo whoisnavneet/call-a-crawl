@@ -1,4 +1,4 @@
-# Call-a-Crawl by Webline Cloud 0.9.3-beta.2
+# Call-a-Crawl by Webline Cloud 0.9.3-beta.3
 
 Created by [Navneet Kumar](https://whoisnavneet.com/)
 
@@ -174,9 +174,9 @@ Use **Results Explorer** for advanced searches and the **SEO audit** for history
 - history / crawl_history — send {} to view up to 30 runs for the exact start URL with pages, errors, word counts, average durations and audit issue totals.
 - changes / compare_crawls — pass baseline with an older crawl ID and optional offset and limit. Add pageUrl for a word diff. Long or complex changes return excerpts around the first difference.
 
-## Advanced audits on the development branch
+## Advanced audits in beta.3
 
-The following options apply to source builds of this branch. They are absent from previously issued ZIPs. Run `npm ci` and `npx playwright install chromium` in the crawler directory. The desktop, REST and MCP use the same extraction engine. No AI provider is used.
+These options are new in beta.3. For a source install run `npm ci` and `npx playwright install chromium` in the crawler directory. The desktop, REST and MCP use the same extraction engine. No AI provider is used.
 
 ### Page checks
 
