@@ -97,6 +97,12 @@
     <loc>https://crawl.webline.cloud/status/</loc>
   </url>
   <url>
+    <loc>https://crawl.webline.cloud/beta/</loc>
+  </url>
+  <url>
+    <loc>https://crawl.webline.cloud/beta/audit-guide/</loc>
+  </url>
+  <url>
     <loc>https://crawl.webline.cloud/sitemap/</loc>
   </url>
 </urlset>

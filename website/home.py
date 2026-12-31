@@ -27,6 +27,7 @@ def homepage(checker, report):
 <a href="#online">Try it online</a></div>
 <p class="platforms">Windows · Linux · macOS</p>
 <small>v0.9.2 · Free for personal and commercial use</small>
+<p><a href="/beta/">Testing release · See what’s new in beta.3 →</a></p>
 </div>
 <div class="showcase">
 <div class="view-switch" role="group" aria-label="Desktop screenshots" hidden>{controls}</div>
