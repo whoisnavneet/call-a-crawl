@@ -9,7 +9,7 @@ import { httpFetch } from './fetchers.js';
 import { extractMainContent } from './readability.js';
 import { allowAll, disallowAll, parseRobots } from './robots.js';
 import { fetchAndParseSitemap } from './sitemap.js';
-import { isAllowedScope } from './url.js';
+import { scopeFilter, isAllowedScope } from './url.js';
 export function resolveErrorCode(status, outcome, error) {
     if (outcome === 'success')
         return null;
@@ -110,6 +110,7 @@ export class CrawlEngine {
         this.store = store;
         this.id = id;
         this.opts = opts;
+        this.allowed = scopeFilter(opts);
         this.makeBrowser = makeBrowser;
         this.startOrigin = new URL(opts.startUrl).origin;
     }
@@ -128,12 +129,19 @@ export class CrawlEngine {
     async run() {
         this.store.log(this.id, 'info', `Crawl started: ${this.opts.startUrl}`);
         const isResume = this.store.counters(this.id).evaluated > 0;
-        if (!isResume && !this.#authorization) {
+        if (!isResume && !this.#authorization && !this.opts.listOnly && this.opts.maxDepth > 0) {
             await this.discoverSitemaps();
         }
         const workers = Array.from({ length: this.opts.concurrency }, () => this.worker());
-        await Promise.all(workers);
-        await this.browser?.close().catch(() => undefined);
+        try {
+            await Promise.all(workers);
+        } catch (error) {
+            this.stop();
+            await Promise.allSettled(workers);
+            throw error;
+        } finally {
+            await this.browser?.close().catch(() => undefined);
+        }
         const state = this.stopped ? 'stopped' : 'completed';
         this.store.log(this.id, 'info', state === 'stopped' ? 'Crawl stopped by user' : 'Crawl completed');
         if (!this.stopped) {
@@ -161,13 +169,21 @@ export class CrawlEngine {
             candidates.add(`${this.startOrigin}/sitemap.xml`);
             candidates.add(`${this.startOrigin}/sitemap_index.xml`);
             let total = 0;
+            const visited = new Set();
+            const diagnostics = new Set();
             for (const smUrl of candidates) {
-                if (this.stopped)
+                if (this.stopped || visited.size >= 32)
                     break;
                 try {
-                    const urls = await fetchAndParseSitemap(smUrl, this.startOrigin, this.opts.userAgent);
+                    const urls = await fetchAndParseSitemap(smUrl, this.startOrigin, this.opts.userAgent, 0, visited, {
+                        signal: this.abortController.signal, warn: reason => diagnostics.add(reason)
+                    });
+                    this.store.transaction(() => {
+                        for (const url of urls)
+                            this.store.run('INSERT OR IGNORE INTO sitemap_entries VALUES(?,?)', this.id, url);
+                    });
                     total += this.store.enqueueMany(this.id, urls, 1, this.opts.maxPages,
-                        this.opts.respectRobots ? url => robots.allowed(url) : undefined);
+                        url => this.allowed(url) && (!this.opts.respectRobots || robots.allowed(url)));
                     if (this.store.getQueueCount(this.id) >= this.opts.maxPages)
                         break;
                 }
@@ -175,6 +191,8 @@ export class CrawlEngine {
                     // best effort
                 }
             }
+            for (const warning of diagnostics)
+                this.store.log(this.id, 'warn', 'Sitemap review • ' + warning);
             if (total > 0) {
                 this.store.log(this.id, 'info', `Discovered and enqueued ${total} URL(s) from sitemaps`);
             }
@@ -322,7 +340,7 @@ export class CrawlEngine {
         let http = await this.fetchDocument(url);
         let retries = 0;
         const maxRetries = this.opts.maxRetries ?? 2;
-        while (retries < maxRetries && ![401,403,429].includes(http.status) && !detectChallenge(http.html, http.status) &&
+        while (retries < maxRetries && !/redirect loop/i.test(http.error ?? "") && ![401,403,429].includes(http.status) && !detectChallenge(http.html, http.status) &&
             !this.stopped &&
             (http.error || (http.status !== null && [500, 502, 503, 504].includes(http.status)))) {
             retries++;
@@ -433,7 +451,8 @@ export class CrawlEngine {
         page.fetchMethod = method;
         page.attempts = attempts;
         page.fallbackReason = fallbackReason;
-        page.redirectChain = final.redirectChain ?? [];
+        page.redirectChain = final.redirectChain?.length ? final.redirectChain : http.redirectChain ?? [];
+        page.xRobotsTag = http.xRobotsTag ?? null;
         page.errorCode = resolveErrorCode(status, outcome, error);
         if (final.html !== null && (status ?? 0) < 400 && final.status !== null && !final.crossOriginRedirect) {
             const document = load(final.html);
@@ -483,8 +502,8 @@ export class CrawlEngine {
             this.store.transaction(() => {
                 this.store.addDetailedLinks(this.id, url, assets.detailedLinks);
                 this.store.saveAssets(this.id, url, assets);
-                if (depth < this.opts.maxDepth)
-                    this.store.enqueueMany(this.id, ex.internalLinks, depth + 1, this.opts.maxPages);
+                if (!this.opts.listOnly && depth < this.opts.maxDepth)
+                    this.store.enqueueMany(this.id, ex.internalLinks, depth + 1, this.opts.maxPages, this.allowed);
             });
         }
         page.durationMs = Date.now() - t0;

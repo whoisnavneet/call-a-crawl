@@ -4,7 +4,7 @@ import { CrawlEngine } from './engine.js';
 import { PlaywrightFetcher } from './fetchers.js';
 import { GraphDataService } from './graph.js';
 import { LIMITS, } from './types.js';
-import { assertPublicTarget, isAllowedScope, normalizeUrl } from './url.js';
+import { scopeFilter, assertPublicTarget, isAllowedScope, normalizeUrl } from './url.js';
 import { dispatchWebhook } from './scheduler.js';
 export const defaultBrowserFactory = (o) => new PlaywrightFetcher(o.userAgent, new URL(o.startUrl).origin, o.subdomainMode);
 function clamp(v, def, min, max) {
@@ -47,6 +47,9 @@ export class CrawlManager {
             subdomainMode: input.subdomainMode ?? 'apex_www',
             maxRetries: clamp(input.maxRetries ?? 2, 2, 0, 5),
             allowPrivateNetwork: this.allowPrivate,
+            listOnly: input.listOnly === true,
+            includePattern: input.includePattern || '',
+            excludePattern: input.excludePattern || '',
             reviewPages: input.reviewPages === true,
             enableExtractionQuality: Boolean(input.enableExtractionQuality),
             minJitterMs: typeof input.minJitterMs === 'number' ? Math.max(0, input.minJitterMs) : 1,
@@ -55,6 +58,7 @@ export class CrawlManager {
             customRules: Array.isArray(input.customRules) ? input.customRules : undefined,
             webhookUrl: input.webhookUrl ? String(input.webhookUrl).trim() : undefined,
         };
+        const allowed = scopeFilter(options);
         let authorization;
         if (useBasicAuth) {
             const origin = new URL(startUrl).origin;
@@ -76,7 +80,7 @@ export class CrawlManager {
         let skipped = 0;
         for (const raw of seedUrls) {
             const n = normalizeUrl(raw.trim());
-            if (n && isAllowedScope(n, startUrl, options.subdomainMode))
+            if (n && allowed(n) && isAllowedScope(n, startUrl, options.subdomainMode))
                 this.store.enqueue(id, n, 0, options.maxPages);
             else
                 skipped++;

@@ -27,3 +27,47 @@ test('bounded listings preserve ties, Unicode, filters, counts and complete sele
     assert.equal(summary.bySeverity.critical,1);
     assert.equal(summary.totalFindings, db.getAuditFindings('a').length);
 });
+
+import { CrawlEngine } from '../dist/core/engine.js';
+import { scopeFilter } from '../dist/core/url.js';
+import { httpFetch } from '../dist/core/fetchers.js';
+import { gzipSync } from 'node:zlib';
+
+async function crawlFixture(t, extra, html) {
+    const db = fixture(t);
+    const requests = [];
+    const opts = {startUrl:root, userAgent:'Test', maxPages:8, maxDepth:2, concurrency:2,
+        respectRobots:true,minJitterMs:0,maxJitterMs:0,...extra};
+    t.mock.method(globalThis,'fetch',async url => {
+        requests.push(url);
+        if (url.endsWith('robots.txt')) return new Response('User-agent: *\nDisallow: /blocked');
+        if (url.endsWith('sitemap.xml')) return new Response(gzipSync('<urlset>' +
+            ['listed','blocked','skip'].map(x=>'<url><loc>'+root+x+'</loc></url>').join('')+'</urlset>'));
+        if (url.endsWith('sitemap_index.xml')) return new Response('<html>no</html>');
+        return new Response(html + '<main><p>'+'Useful web content. '.repeat(60)+'</p></main>',
+            {headers:{'content-type':'text/html','x-robots-tag':'noindex'}});
+    });
+    db.enqueue('a',root,0,8);
+    await new CrawlEngine(db,'a',opts,()=>null).run();
+    return {db,requests};
+}
+test('compressed sitemap membership survives filtering and robots exclusions',async t=>{
+    assert.throws(()=>scopeFilter({includePattern:'['}),/Invalid/);
+    const {db,requests}=await crawlFixture(t,{includePattern:'/listed|/skip|/blocked',excludePattern:'skip'},'<a href="/other">Other</a>');
+    assert.equal(db.one('SELECT count(*) n FROM sitemap_entries').n,3);
+    assert.equal(db.allPages('a').length,2);
+    assert.ok(requests.includes(root+'listed'));
+    assert.equal(db.getPage('a',root).xRobotsTag,'noindex');
+});
+for (const config of [{listOnly:true},{maxDepth:0}])
+    test('no sitemap or link expansion with '+JSON.stringify(config),async t=>{
+        const {db,requests}=await crawlFixture(t,config,'<a href="/linked">Link</a>');
+        assert.equal(db.allPages('a').length,1);
+        assert.ok(!requests.some(x=>x.endsWith('.xml')));
+    });
+test('redirect cycles terminate before refetching a URL',async t=>{
+    t.mock.method(globalThis,'fetch',async url=>new Response(null,{status:301,headers:{location:url===root?'/two':'/#top'}}));
+    const result=await httpFetch(root,root,'Test');
+    assert.equal(result.error,'Redirect loop');
+    assert.equal(result.redirectChain.length,2);
+});

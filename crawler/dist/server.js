@@ -238,6 +238,7 @@ export function buildServer(manager, port = 3001, options = {}) {
                 name: body.name,
                 reviewPages: body.reviewPages === true,
                 enableExtractionQuality: body.enableExtractionQuality,
+                listOnly: body.listOnly, includePattern: body.includePattern, excludePattern: body.excludePattern,
                 customRules: Array.isArray(body.customRules) ? body.customRules : undefined,
                 webhookUrl: typeof body.webhookUrl === 'string' ? body.webhookUrl.trim() : undefined,
             }, seeds, body.useBasicAuth === true);

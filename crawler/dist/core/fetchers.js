@@ -37,9 +37,14 @@ export async function httpFetch(url, startOrigin, userAgent,
 forceText = false, subdomainMode = 'apex_www', allowCrossOriginRedirect = false, externalSignal, extraHeaders, policy = {}) {
     const t0 = Date.now();
     let current = url;
+    const visited = new Set();
     const redirectChain = [];
     try {
         for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+            const requestUrl = current.split('#')[0];
+            if (visited.has(requestUrl))
+                throw new Error('Redirect loop');
+            visited.add(requestUrl);
             if (policy.origin && new URL(current).origin !== policy.origin)
                 throw new Error('Redirect outside allowed origin');
             if (policy.publicOnly) await assertPublicTarget(current);
@@ -94,7 +99,8 @@ forceText = false, subdomainMode = 'apex_www', allowCrossOriginRedirect = false,
             const html = decode ? new TextDecoder().decode(body) : null;
             if (body === null)
                 await res.body?.cancel().catch(() => undefined);
-            return { status: res.status, finalUrl: current, contentType, html, body: policy.raw ? body : undefined, redirectChain, durationMs: Date.now() - t0 };
+            return { status: res.status, finalUrl: current, contentType, html,
+                xRobotsTag: res.headers.get('x-robots-tag'), body: policy.raw ? body : undefined, redirectChain, durationMs: Date.now() - t0 };
             } finally {
                 clearTimeout(timer);
                 externalSignal?.removeEventListener('abort', onAbort);

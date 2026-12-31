@@ -1,5 +1,18 @@
 import { lookup } from 'node:dns/promises';
 import net from 'node:net';
+import { RE2JS } from 're2js';
+export function scopeFilter(options) {
+    function compile(value) {
+        if (!value) return null;
+        if (typeof value !== 'string' || value.length > 256)
+            throw Error('Use a URL expression of at most 256 characters');
+        try { return RE2JS.compile(value); }
+        catch { throw Error('Invalid URL expression. Use RE2 syntax.'); }
+    }
+    const include = compile(options.includePattern);
+    const exclude = compile(options.excludePattern);
+    return url => (!include || include.matcher(url).find()) && !exclude?.matcher(url).find();
+}
 const STRIP_PARAMS = new Set([
     'utm_source',
     'utm_medium',

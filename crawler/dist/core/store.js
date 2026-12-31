@@ -7,6 +7,8 @@ PRAGMA journal_mode = WAL;
 CREATE TABLE IF NOT EXISTS crawls(
   id TEXT PRIMARY KEY, options TEXT NOT NULL, state TEXT NOT NULL,
   created_at TEXT NOT NULL, started_at TEXT, finished_at TEXT);
+CREATE TABLE IF NOT EXISTS sitemap_entries(
+  crawl_id TEXT NOT NULL, url TEXT NOT NULL, PRIMARY KEY(crawl_id,url));
 CREATE TABLE IF NOT EXISTS queue(
   seq INTEGER PRIMARY KEY AUTOINCREMENT, crawl_id TEXT NOT NULL, url TEXT NOT NULL,
   depth INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', UNIQUE(crawl_id, url));
@@ -232,6 +234,7 @@ export class Store {
             this.run('DELETE FROM links WHERE crawl_id=?', id);
             this.run('DELETE FROM assets WHERE crawl_id=?', id);
             this.run('DELETE FROM forms WHERE crawl_id=?', id);
+            this.run('DELETE FROM sitemap_entries WHERE crawl_id=?', id);
             this.run('DELETE FROM audit_findings WHERE crawl_id=?', id);
             this.run('DELETE FROM pages WHERE crawl_id=?', id);
             this.run('DELETE FROM queue WHERE crawl_id=?', id);
