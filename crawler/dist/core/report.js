@@ -13,13 +13,17 @@ function escapeHtml(str) {
 /**
  * Generates an executive, printable HTML audit & crawl report.
  */
-export function generateHtmlReport(store, crawlId) {
+export function generateHtmlReport(store, crawlId, options = {}) {
     const crawl = store.getCrawl(crawlId);
     if (!crawl)
         throw new Error(`Crawl not found: ${crawlId}`);
     const counters = store.counters(crawlId);
     const auditSummary = store.getAuditSummary(crawlId);
-    const findings = store.getAuditFindings(crawlId, {});
+    const limit = options.template === 'brief' ? 10 : 35;
+    const client = typeof options.client === 'string' ? options.client.trim().slice(0,80) : '';
+    const findings = store.getAuditFindings(crawlId, {priority:true, limit});
+    const baseline = typeof options.baseline === 'string' && store.getCrawl(options.baseline);
+    const trend = baseline && store.compareAuditFindings(baseline.id,crawlId).summary;
     const graphService = new GraphDataService(store);
     const graph = graphService.buildInternalLinkGraph(crawlId);
     const orphans = graphService.getOrphanReport(crawlId);
@@ -166,6 +170,7 @@ export function generateHtmlReport(store, crawlId) {
 
   <div class="header">
     <div>
+      ${client ? `<h1>${escapeHtml(client)}</h1>` : ''}
       <div class="brand">Call-a-Crawl by Webline Cloud — Site Audit &amp; Topology Report</div>
       <div style="color:#64748b; font-size:12px; margin-top:3px;">
         Target: <b>${escapeHtml(startUrl)}</b> &bull; Generated: ${generatedAt}
@@ -182,7 +187,7 @@ export function generateHtmlReport(store, crawlId) {
     <div>
       <div style="font-size:16px; font-weight:700; color:#0f172a;">Site Technical Health Score</div>
       <div style="color:#64748b; font-size:12px; margin-top:2px;">
-        Evaluated across ${counters.evaluated} crawled pages, identifying ${findings.length} technical SEO and linking findings.
+        Evaluated across ${counters.evaluated} crawled pages, identifying ${auditSummary.totalFindings} technical SEO and linking findings.
       </div>
     </div>
   </div>
@@ -225,9 +230,11 @@ export function generateHtmlReport(store, crawlId) {
     </div>
   </div>
 
-  <h2>Technical SEO Audit Findings (${findings.length})</h2>
-  ${findings.length === 0
-        ? '<p style="color:#10b981; font-weight:500;">✓ Excellent! Zero technical SEO compliance findings detected.</p>'
+  ${trend ? `<h2>Changes since ${escapeHtml(baseline.createdAt)}</h2>
+  <p>${escapeHtml(baseline.options.startUrl)} · ${trend.newCount} new · ${trend.resolvedCount} resolved · ${trend.persistentCount} persistent issues (exact URL and rule)</p>` : ''}
+  <h2>Technical SEO Audit Findings (${auditSummary.totalFindings})</h2>
+  ${auditSummary.totalFindings === 0
+        ? '<p style="color:#10b981; font-weight:500;">No saved findings. Check that this crawl and its audit completed.</p>'
         : `<table>
       <thead>
         <tr>
@@ -239,23 +246,23 @@ export function generateHtmlReport(store, crawlId) {
       </thead>
       <tbody>
         ${findings
-            .slice(0, 35)
             .map((f) => {
-            const sevClass = f.severity === 'high' ? 'badge-high' : f.severity === 'medium' ? 'badge-med' : 'badge-low';
+            const sevClass = ['critical','high'].includes(f.severity) ? 'badge-high' : f.severity === 'medium' ? 'badge-med' : 'badge-low';
             return `<tr>
-            <td class="nowrap"><span class="badge ${sevClass}">${f.severity}</span></td>
+            <td class="nowrap"><span class="badge ${sevClass}">${escapeHtml(f.severity)}</span></td>
             <td class="nowrap" style="font-weight:600; text-transform:capitalize;">${escapeHtml(f.category)}</td>
             <td>
               <div style="font-weight:600; color:#0f172a;">${escapeHtml(f.targetUrl)}</div>
               <div style="color:#64748b; font-size:11px;">Issue ID: <code>${escapeHtml(f.issueId)}</code></div>
             </td>
-            <td>${escapeHtml(f.recommendation)}</td>
+            <td><b>${escapeHtml(f.issue)}</b><br>${escapeHtml(f.impact)}
+            <br><b>Verify</b> ${escapeHtml(f.verify)}<br><b>Fix</b> ${escapeHtml(f.recommendation)}</td>
           </tr>`;
         })
             .join('')}
       </tbody>
     </table>
-    ${findings.length > 35 ? `<p style="font-size:11px; color:#64748b;">Showing top 35 of ${findings.length} findings. Export CSV or Excel for complete list.</p>` : ''}`}
+    ${auditSummary.totalFindings > limit ? `<p style="font-size:11px; color:#64748b;">Showing top ${limit} of ${auditSummary.totalFindings} findings. Export CSV or Excel for complete list.</p>` : ''}`}
 
   <h2>Top Pages by Link Equity (PageRank)</h2>
   <table>
@@ -317,8 +324,8 @@ export function generateHtmlReport(store, crawlId) {
 /**
  * Generates an executive PDF report binary using Playwright Chromium.
  */
-export async function generatePdfReport(store, crawlId) {
-    const html = generateHtmlReport(store, crawlId);
+export async function generatePdfReport(store, crawlId, options = {}) {
+    const html = generateHtmlReport(store, crawlId, options);
     const browser = await chromium.launch({ headless: true });
     try {
         const page = await browser.newPage();

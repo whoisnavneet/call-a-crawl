@@ -1234,7 +1234,13 @@ main>* { min-width:0; }
 
     <section class="card">
       <div class="card-title"><strong>History for this start URL</strong><button class="btn-sm" id="show-history">Show trends</button></div>
-      <div id="history-data" class="report-output"></div>
+      <div class="row">
+        <label>Client name <input id="report-client" maxlength="80" placeholder="Optional"></label>
+        <label>Report <select id="report-template"><option value="standard">Top 35 findings</option><option value="brief">Top 10 findings</option></select></label>
+        <label><input type="checkbox" id="report-trend"> Include exact URL changes against selected baseline</label>
+        <button id="custom-html">Open report</button><button id="custom-pdf">Download PDF</button>
+      </div>
+      <div id="history-data"  class="report-output"></div>
       <div id="change-data" class="report-output" aria-live="polite"></div>
     </section>
     <!-- Cross-Crawl Comparison Section -->
@@ -3507,6 +3513,7 @@ function renderAuditFindings() {
           <span style="font-size:11px;color:var(--mute)">Confidence: ${Math.round(f.confidence * 100)}%</span>
         </div>
         <div class="field-row"><b>Target URL:</b> <a href="#" data-audit-url="${esc(f.targetUrl)}">${esc(f.targetUrl)}</a></div>
+        ${f.impact ? `<div class="issue-rec"><b>Why it matters</b> ${esc(f.impact)}<br><b>Verify</b> ${esc(f.verify)}</div>` : ''}
         <div class="issue-rec"><b>Recommendation:</b> ${esc(f.recommendation)}</div>
         ${f.evidence && Object.keys(f.evidence).length > 0 ? `<details><summary style="font-size:11px;color:var(--mute);cursor:pointer">Technical Evidence (JSON)</summary><pre style="margin:4px 0 0;font-size:11px;background:var(--bg);padding:8px;border-radius:4px">${esc(JSON.stringify(f.evidence, null, 2))}</pre></details>` : ''}
       </div>
@@ -3568,6 +3575,13 @@ $('find-run').onclick = () => {
     reportTable(root,['URL','Status','Words','Field','Match'],matches.map(m=>[m.url,m.status,m.words,m.field,m.snippet]));
   });
   run(0);
+};
+for (const format of ['html','pdf']) $('custom-'+format).onclick=()=>{
+  if (!current) return;
+  const params=new URLSearchParams({client:$('report-client').value,template:$('report-template').value});
+  if ($('report-trend').checked) params.set('baseline',$('compare-target-crawl').value);
+  const suffix=format==='pdf'?'export?format=pdf&':'report?';
+  window.open('/api/crawls/'+encodeURIComponent(current)+'/'+suffix+params,'_blank','noopener');
 };
 $('show-history').onclick = () => {
   const root=$('history-data');

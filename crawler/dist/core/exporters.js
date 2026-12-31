@@ -184,6 +184,7 @@ export function buildBundle(store, crawlId) {
         crawl: { id: crawl.id, options: crawl.options, state: crawl.state, createdAt: crawl.createdAt },
         pages: store.allPages(crawlId),
         links: store.allLinks(crawlId),
+        sitemapUrls: store.all('SELECT url FROM sitemap_entries WHERE crawl_id=?',crawlId).map(r=>r.url),
         queue: store.allQueue(crawlId),
         logs: store.allLogs(crawlId).map(({ ts, level, message }) => ({ ts, level, message })),
         assets: assetData.assets,
@@ -353,7 +354,7 @@ export const AUDIT_CSV_COLUMNS = [
     'confidence',
     'evidence',
     'recommendation',
-    'createdAt',
+    'createdAt', 'issue', 'impact', 'verify',
 ];
 export function auditToCsv(findings) {
     const rows = [AUDIT_CSV_COLUMNS.join(',')];
@@ -367,7 +368,7 @@ export function auditToCsv(findings) {
     return rows.join('\r\n') + '\r\n';
 }
 export function auditToExcelXml(findings) {
-    const headers = ['URL', 'Issue ID', 'Category', 'Severity', 'Confidence', 'Evidence', 'Recommendation', 'Created At'];
+    const headers = ['URL', 'Issue ID', 'Category', 'Severity', 'Confidence', 'Evidence', 'Recommendation', 'Created At', 'Issue', 'Impact', 'Verify'];
     const headerCells = headers
         .map((h) => `<Cell ss:StyleID="Header"><Data ss:Type="String">${xmlEscape(h)}</Data></Cell>`)
         .join('');
@@ -389,6 +390,7 @@ export function auditToExcelXml(findings) {
             `<Cell><Data ss:Type="String">${xmlEscape(JSON.stringify(f.evidence ?? {}))}</Data></Cell>`,
             `<Cell><Data ss:Type="String">${xmlEscape(f.recommendation)}</Data></Cell>`,
             `<Cell><Data ss:Type="String">${xmlEscape(f.createdAt)}</Data></Cell>`,
+            ...[f.issue,f.impact,f.verify].map(v=>`<Cell><Data ss:Type="String">${xmlEscape(v || '')}</Data></Cell>`),
         ].join('');
         rows.push(`<Row ss:AutoFitHeight="1">${cells}</Row>`);
     }
@@ -442,7 +444,7 @@ export function fullCrawlToExcelXml(store, crawlId) {
     const assetData = store.queryAssets(crawlId, { limit: 1_000_000 });
     const links = store.allLinks(crawlId);
     // 1. Audit Findings Sheet
-    const auditHeaders = ['URL', 'Issue ID', 'Category', 'Severity', 'Confidence', 'Evidence', 'Recommendation'];
+    const auditHeaders = ['URL', 'Issue ID', 'Category', 'Severity', 'Confidence', 'Evidence', 'Recommendation', 'Issue', 'Impact', 'Verify'];
     const auditHeaderCells = auditHeaders.map((h) => `<Cell ss:StyleID="Header"><Data ss:Type="String">${xmlEscape(h)}</Data></Cell>`).join('');
     const auditRows = [`<Row ss:AutoFitHeight="1">${auditHeaderCells}</Row>`];
     for (const f of findings) {
@@ -461,6 +463,7 @@ export function fullCrawlToExcelXml(store, crawlId) {
       <Cell><Data ss:Type="Number">${f.confidence}</Data></Cell>
       <Cell><Data ss:Type="String">${xmlEscape(JSON.stringify(f.evidence ?? {}))}</Data></Cell>
       <Cell><Data ss:Type="String">${xmlEscape(f.recommendation)}</Data></Cell>
+      ${[f.issue,f.impact,f.verify].map(v=>`<Cell><Data ss:Type="String">${xmlEscape(v || '')}</Data></Cell>`).join('')}
     </Row>`);
     }
     if (findings.length === 0) {
@@ -637,6 +640,12 @@ export function importBundle(store, data) {
         for (const q of bundle.queue)
             if (q.status === 'done')
                 store.markDone(id, q.url);
+        if (Array.isArray(bundle.sitemapUrls)) {
+            for (const url of bundle.sitemapUrls) {
+                if (typeof url === 'string' && normalizeUrl(url))
+                    store.run('INSERT OR IGNORE INTO sitemap_entries VALUES(?,?)',id,url);
+            }
+        }
         for (const p of bundle.pages)
             store.savePage(id, p);
         const byFrom = new Map();

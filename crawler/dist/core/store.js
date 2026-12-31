@@ -1,3 +1,4 @@
+import { explainIssue } from './auditor.js';
 import { DatabaseSync } from 'node:sqlite';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -569,12 +570,19 @@ export class Store {
             sql += ' AND issue_id=?';
             params.push(filter.issueId);
         }
-        sql += ' ORDER BY id ASC';
+        sql += filter?.priority
+            ? " ORDER BY CASE severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, id"
+            : ' ORDER BY id ASC';
+        if (filter?.priority && Number.isInteger(filter.limit)) {
+            sql += ' LIMIT ?';
+            params.push(filter.limit);
+        }
         return this.all(sql, ...params).map((r) => ({
             id: r.id,
             crawlId: r.crawl_id,
             targetUrl: r.target_url,
             issueId: r.issue_id,
+            ...explainIssue(r.issue_id),
             category: r.category,
             severity: r.severity,
             confidence: r.confidence,

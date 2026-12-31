@@ -143,3 +143,33 @@ test('profile whitelist, bounded table views, 3+ filter and complete legacy resp
     assert.equal(data.pages[0].markdown,undefined);
     assert.equal((await query('limit=1')).pages[0].markdown,'Body');
 });
+
+import { buildBundle, importBundle, exportCrawl, auditToExcelXml } from '../dist/core/exporters.js';
+import { generateHtmlReport } from '../dist/core/report.js';
+test('branded executive report escapes input, prioritizes critical issues and explains fixes',t=>{
+    const db=fixture(t);
+    db.createCrawl('old',{startUrl:root},'completed');
+    db.savePage('a',page(''));
+    db.saveAuditFindings('a',Array.from({length:12},(_,i)=>({targetUrl:root+i,issueId:i===11?'SEO_BROKEN_PAGE_4XX':'SEO_TITLE_MISSING',
+        category:'content',severity:i===11?'critical':'low',confidence:1,recommendation:'Correct the page'})));
+    const report=generateHtmlReport(db,'a',{client:'<Client>',template:'brief',baseline:'old'});
+    assert.match(report,/&lt;Client&gt;/);
+    assert.match(report,/Showing top 10 of 12/);
+    assert.ok(report.indexOf('SEO_BROKEN_PAGE_4XX')<report.indexOf('SEO_TITLE_MISSING'));
+    assert.match(report,/12 new/);
+    assert.match(report,/Open the recorded destination/);
+    assert.match(exportCrawl(db,'a','audit-csv').body,/impact,verify/);
+    assert.match(auditToExcelXml(db.getAuditFindings('a')),/Open the recorded destination/);
+});
+test('sitemap entries round-trip and legacy bundles remain readable',t=>{
+    const db=fixture(t);
+    db.run('INSERT INTO sitemap_entries VALUES (?,?)','a',root);
+    const data=buildBundle(db,'a');
+    const restore=()=>importBundle(db,Buffer.from(JSON.stringify(data)));
+    const id=restore();
+    assert.equal(db.one('SELECT url FROM sitemap_entries WHERE crawl_id=?',id).url,root);
+    delete data.sitemapUrls;
+    assert.ok(restore());
+    db.deleteCrawl(id);
+    assert.equal(db.one('SELECT count(*) n FROM sitemap_entries').n,1);
+});

@@ -642,7 +642,7 @@ export function buildServer(manager, port = 3001, options = {}) {
             return reply.code(404).send({ error: 'Crawl not found' });
         if (format === 'pdf') {
             try {
-                const pdfBuf = await generatePdfReport(manager.store, id);
+                const pdfBuf = await generatePdfReport(manager.store, id, req.query);
                 return reply
                     .header('content-disposition', `attachment; filename="crawl-${id.slice(0, 8)}-report.pdf"`)
                     .type('application/pdf')
@@ -662,7 +662,7 @@ export function buildServer(manager, port = 3001, options = {}) {
         const { id } = req.params;
         if (!manager.store.getCrawl(id))
             return reply.code(404).send({ error: 'Crawl not found' });
-        const html = generateHtmlReport(manager.store, id);
+        const html = generateHtmlReport(manager.store, id, req.query);
         return reply.type('text/html; charset=utf-8').send(html);
     });
     app.post('/api/import/bundle', async (req, reply) => {

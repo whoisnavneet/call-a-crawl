@@ -264,12 +264,12 @@ export class GraphDataService {
         const allLinks = this.store.allLinks(crawlId);
         const inlinksSet = new Set();
         for (const l of allLinks) {
-            if (l.internal)
+            if (l.internal && l.from !== l.to)
                 inlinksSet.add(l.to);
         }
         const orphans = [];
         for (const p of pages) {
-            if (p.url === seedUrl || p.depth === 0)
+            if (p.url === seedUrl || p.outcome !== 'success')
                 continue;
             if (!inlinksSet.has(p.url) && (!p.finalUrl || !inlinksSet.has(p.finalUrl))) {
                 orphans.push({
